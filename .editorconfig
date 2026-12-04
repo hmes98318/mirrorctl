@@ -1,0 +1,12 @@
+[*.{sh,bash,bats}]
+indent_style = space
+indent_size = 2
+switch_case_indent = true
+simplify = true
+
+[**/{node_modules,.venv,venv,vendor,third_party,dist}/**]
+ignore = true
+
+# The released script is build output, which only the release script writes.
+[/mirrorctl.sh]
+ignore = true
