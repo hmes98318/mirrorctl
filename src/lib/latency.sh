@@ -1,0 +1,193 @@
+# shellcheck shell=bash
+# Whether mirrors answer, and how fast, told by one HTTP HEAD request each, or
+# its closest equivalent. The results only order and label mirrors; whether a
+# mirror works is checked before applying.
+
+# Requests in flight at the same time.
+_MC_LATENCY_PARALLEL=32
+
+# What sends the requests: "curl", "wget" (GNU), "busybox", or "none". Empty until
+# latency_init chose.
+_MC_LATENCY_TOOL=''
+# Result by key: "online MICROSECONDS", "missing -", "http STATUS", "tls -",
+# "offline -", or "unknown -".
+declare -gA _MC_LATENCY=()
+
+latency_init() {
+  local version
+  net_init
+  case $_MC_NET_TOOL in
+    curl) _MC_LATENCY_TOOL=curl ;;
+    wget)
+      version=$(wget --version 2>&1) || true
+      _MC_LATENCY_TOOL=busybox
+      [[ $version != *'GNU Wget'* ]] || _MC_LATENCY_TOOL=wget
+      ;;
+    *) _MC_LATENCY_TOOL=none ;;
+  esac
+}
+
+# latency_result STATUS MICROSECONDS: prints the result for an HTTP status.
+latency_result() {
+  case $1 in
+    [23][0-9][0-9]) printf 'online %s' "$2" ;;
+    404 | 410) printf 'missing -' ;;
+    [45][0-9][0-9]) printf 'http %s' "$1" ;;
+    *) printf 'offline -' ;;
+  esac
+}
+
+# latency_curl URL: prints the result of asking with curl.
+latency_curl() {
+  local reply code='' seconds='' status=0 fraction
+  reply=$(curl -sSIL -A "$_MC_NET_AGENT" --max-redirs 5 --connect-timeout 4 --max-time 6 \
+    -o /dev/null -w '%{http_code} %{time_total}' "$1" 2>/dev/null) || status=$?
+  read -r code seconds <<<"$reply" || true # empty when curl printed nothing
+  case $status in
+    0) ;;
+    35 | 51 | 58 | 60 | 77)
+      printf 'tls -'
+      return
+      ;;
+    *) code='' ;;
+  esac
+  # The time is seconds with a fraction, such as "0.123456".
+  if [[ ! $seconds =~ ^[0-9]+([.][0-9]+)?$ ]]; then
+    code=''
+    seconds=0
+  fi
+  fraction=${seconds#*.}000000
+  latency_result "$code" $((10#${seconds%%.*} * 1000000 + 10#${fraction:0:6}))
+}
+
+# latency_wget URL: prints the result of asking with GNU or BusyBox wget, which
+# both print the status line of every response. BusyBox cannot send HEAD, so it
+# asks for the first byte only.
+latency_wget() {
+  local output line code='' status=0 start elapsed file into from
+  local -a arguments=(--spider -S -T 5 -U "$_MC_NET_AGENT")
+  if [[ $_MC_LATENCY_TOOL == wget ]]; then
+    # GNU wget would try again and again after a timeout.
+    arguments+=(-t 1)
+  else
+    arguments+=(--header 'Range: bytes=0-0')
+  fi
+  # The reply goes through a file, not a pipe. BusyBox wget leaves the process
+  # that handles TLS behind when it is stopped in the middle of a handshake, and a
+  # pipe would be held open until the server gives up. The file stays open after
+  # its name is gone, so an interrupt leaves nothing behind.
+  file=$(mktemp "${TMPDIR:-/tmp}/mirrorctl.XXXXXX") || {
+    printf 'unknown -'
+    return
+  }
+  exec {into}>"$file"
+  exec {from}<"$file"
+  rm -f "$file"
+  start=$(net_clock)
+  timeout 6 wget "${arguments[@]}" "$1" >&"$into" 2>&1 || status=$?
+  elapsed=$(($(net_clock) - start))
+  output=$(cat <&"$from")
+  exec {into}>&- {from}<&-
+  while IFS= read -r line; do
+    [[ $line =~ ^[[:space:]]*HTTP/[0-9.]+[[:space:]]+([0-9]{3}) ]] || continue
+    # After a redirect, the last response counts.
+    code=${BASH_REMATCH[1]}
+  done <<<"$output"
+  if [[ -z $code ]] && ((status != 0)) &&
+    [[ $_MC_LATENCY_TOOL:$status == wget:5 || $output == *'TLS error'* || $output == *certificate* ]]; then
+    printf 'tls -'
+    return
+  fi
+  latency_result "$code" "$elapsed"
+}
+
+# latency_probe KEY URL: prints "KEY RESULT" for an address.
+latency_probe() {
+  local url=$2 result
+  case $_MC_LATENCY_TOOL in
+    curl) result=$(latency_curl "$url") ;;
+    wget | busybox) result=$(latency_wget "$url") ;;
+    *) result='unknown -' ;;
+  esac
+  printf '%s %s\n' "$1" "$result"
+}
+
+# latency_probe_all KEY URL...: probes the addresses, as many at a time as there
+# are slots: a pipe holds one byte for each free slot.
+latency_probe_all() {
+  local directory slots _
+  directory=$(mktemp -d "${TMPDIR:-/tmp}/mirrorctl.XXXXXX") || return 1
+  mkfifo "$directory/slots" || return 1
+  exec {slots}<>"$directory/slots"
+  rm -rf "$directory"
+  printf '%*s' "$_MC_LATENCY_PARALLEL" '' >&"$slots"
+  while (($# > 0)); do
+    IFS= read -r -n 1 -u "$slots" _
+    {
+      # A probe that fails must still give its slot back.
+      latency_probe "$1" "$2" || true
+      printf ' ' >&"$slots"
+    } &
+    shift 2
+  done
+  wait
+}
+
+# latency_measure PROGRESS KEY URL...: records the result of every key that has
+# none yet. Runs "PROGRESS DONE TOTAL" as results arrive, unless PROGRESS is
+# empty. A key must not contain spaces.
+latency_measure() {
+  local progress=$1 key state value done_count=0
+  local -a queue=()
+  shift
+  [[ -n $_MC_LATENCY_TOOL ]] || latency_init
+  while (($# > 0)); do
+    [[ -n ${_MC_LATENCY[$1]+set} ]] || queue+=("$1" "$2")
+    shift 2
+  done
+  ((${#queue[@]} > 0)) || return 0
+  while read -r key state value; do
+    _MC_LATENCY[$key]="$state $value"
+    done_count=$((done_count + 1))
+    [[ -z $progress ]] || "$progress" "$done_count" $((${#queue[@]} / 2))
+  done < <(latency_probe_all "${queue[@]}")
+}
+
+# latency_grade RESULT: prints how a result rates: "good" below 200 ms, "fair"
+# below 600 ms, "slow" above, "bad" for a mirror that cannot be used, and "none"
+# when that is not known. A mirror that did not answer in time is not known to be
+# down, so it does not rate as bad.
+latency_grade() {
+  case ${1%% *} in
+    online)
+      if ((${1#* } < 200000)); then
+        printf good
+      elif ((${1#* } < 600000)); then
+        printf fair
+      else
+        printf slow
+      fi
+      ;;
+    missing | http | tls) printf bad ;;
+    *) printf none ;;
+  esac
+}
+
+# latency_label RESULT: prints a result for people, "*" when nothing is known or
+# the mirror did not answer in time.
+latency_label() {
+  local state=${1%% *} value=${1#* }
+  case $state in
+    online)
+      if ((value < 1000)); then
+        printf '<1 ms'
+      else
+        printf '%d ms' $(((value + 500) / 1000))
+      fi
+      ;;
+    missing) printf missing ;;
+    http) printf 'HTTP %s' "$value" ;;
+    tls) printf 'TLS error' ;;
+    *) printf '*' ;;
+  esac
+}
