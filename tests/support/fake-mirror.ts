@@ -1,0 +1,86 @@
+/**
+ * A mirror under the control of a test, served by the test process and reached
+ * from containers through `host.docker.internal`.
+ */
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+
+/** A running fake mirror. */
+export interface FakeMirror {
+  /** Base URL as the containers see it. */
+  readonly url: string;
+  /** Paths requested so far. */
+  readonly requests: readonly string[];
+}
+
+/** Answers one request of a fake mirror. */
+export type Handler = (
+  request: IncomingMessage,
+  response: ServerResponse,
+) => void;
+
+/** Answers every request with "404 Not Found". */
+export const notFound: Handler = (_request, response) => {
+  response.writeHead(404).end();
+};
+
+/**
+ * Turns clients that call themselves wget away with "403 Forbidden", as some
+ * public mirrors do, and passes every other request on.
+ */
+export function refusingWget(handler: Handler): Handler {
+  return (request, response) => {
+    if (request.headers["user-agent"]?.startsWith("Wget") === true) {
+      response.writeHead(403).end();
+      return;
+    }
+    handler(request, response);
+  };
+}
+
+/**
+ * Answers like a repository that has every file asked for. The release files
+ * carry only the date that `released` gives for their path and, with `expires`,
+ * a `Valid-Until` field.
+ */
+export function repository(
+  released: (path: string) => Date,
+  expires?: Date,
+): Handler {
+  return (request, response) => {
+    const date = released(request.url ?? "").toUTCString();
+    const until =
+      expires === undefined ? "" : `Valid-Until: ${expires.toUTCString()}\n`;
+    response
+      .writeHead(200)
+      .end(request.method === "HEAD" ? "" : `Date: ${date}\n${until}`);
+  };
+}
+
+/** Serves a handler while the body runs. */
+export async function withFakeMirror(
+  handler: Handler,
+  body: (mirror: FakeMirror) => Promise<void>,
+): Promise<void> {
+  const requests: string[] = [];
+  const server = createServer((request, response) => {
+    requests.push(request.url ?? "");
+    handler(request, response);
+  });
+  // Containers on Linux reach the host through its gateway address, so the
+  // server cannot listen on the loopback interface only.
+  await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("The fake mirror has no port");
+  }
+  try {
+    await body({
+      url: `http://host.docker.internal:${String(address.port)}`,
+      requests,
+    });
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }
+}

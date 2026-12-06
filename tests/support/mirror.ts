@@ -1,0 +1,96 @@
+/**
+ * The mirrors that the tests name. Tests refer to a mirror through this module,
+ * so that using another one takes a change here and nowhere else.
+ *
+ * What stays outside it is data recorded in the fixture systems under
+ * `tests/roots/`, such as the backups of a system that was once switched to a
+ * mirror: it is input, and the tests that read it name what it records.
+ */
+import { readMirrors } from "../../scripts/lib/mirrors.ts";
+import type { Mirror } from "../../scripts/lib/mirrors.ts";
+
+/**
+ * What tests that reach the real public mirrors give `--mirror`: the choice of
+ * mirrorctl, and the tests accept whichever mirror it names.
+ */
+export const LIVE_MIRROR = "auto";
+
+/**
+ * Id of the mirror of the catalog that tests with fixed expectations switch to:
+ * those that run on fixtures, and those whose fake mirror stands in for it.
+ */
+export const FIXED_MIRROR = "twds";
+
+/**
+ * Id of a mirror of the catalog other than {@link FIXED_MIRROR}, for the tests
+ * that need a second one: one that has no packages in a fake, and one that has
+ * dropped a release that ended, whose repositories mirrorctl then takes from the
+ * archive of the project.
+ */
+export const OTHER_MIRROR = "nchc";
+
+/**
+ * Id of a mirror in Taiwan, for the tests that list mirrors for a system in the
+ * time zone of Taipei, and need a mirror that the list shows for it.
+ */
+export const TAIWAN_MIRROR = "twds";
+
+const CATALOG = await readMirrors();
+
+/** Returns the mirror of the catalog with the given id. */
+export function catalogMirror(id: string): Mirror {
+  const mirror = CATALOG.find((entry) => entry.id === id);
+  if (mirror === undefined) {
+    throw new Error(`The catalog has no mirror ${id}`);
+  }
+  return mirror;
+}
+
+/**
+ * Returns the first mirror of the catalog that does not carry the repository
+ * tree with the given key, such as `centos-vault`.
+ */
+export function mirrorWithout(key: string): Mirror {
+  const mirror = CATALOG.find((entry) => !entry.trees.has(key));
+  if (mirror === undefined) {
+    throw new Error(`Every mirror of the catalog carries ${key}`);
+  }
+  return mirror;
+}
+
+/** The mirror that {@link FIXED_MIRROR} names. */
+export const FIXED = catalogMirror(FIXED_MIRROR);
+
+/** The mirror that {@link TAIWAN_MIRROR} names. */
+export const TAIWAN = catalogMirror(TAIWAN_MIRROR);
+
+/** Returns the host name that a mirror is reached at. */
+export function hostOf(mirror: Mirror): string {
+  return new URL(mirror.url).hostname;
+}
+
+/**
+ * Returns the address of a repository tree of a mirror, written the way mirrorctl
+ * writes it into the sources of a system. The key is the one of the catalog, such
+ * as `debian`.
+ */
+export function treeOf(mirror: Mirror, key: string): string {
+  const directory = mirror.trees.get(key);
+  if (directory === undefined) {
+    throw new Error(`Mirror ${mirror.id} has no tree ${key}`);
+  }
+  return `${mirror.url}/${directory}`;
+}
+
+/**
+ * Returns an address as the copy of mirrorctl for plain HTTP writes it, which
+ * the tests with a fake mirror run.
+ */
+export function plain(url: string): string {
+  return url.replace(/^https:/, "http:");
+}
+
+/** Escapes text so that a regular expression matches it as it is. */
+export function literal(text: string): string {
+  return RegExp.escape(text);
+}
