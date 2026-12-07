@@ -1,0 +1,4 @@
+deb http://mirror.corp.example/debian bookworm main
+deb http://mirror.corp.example/security bookworm-security main
+deb http://mirror.corp.example/debian bookworm-updates main
+deb http://mirror.corp.example/tools bookworm tools

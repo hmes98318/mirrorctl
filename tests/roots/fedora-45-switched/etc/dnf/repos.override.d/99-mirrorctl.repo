@@ -1,0 +1,8 @@
+# Managed by mirrorctl, mirror: nchc
+[fedora]
+metalink=
+baseurl=https://free.nchc.org.tw/fedora/linux/releases/$releasever/Everything/$basearch/os/
+
+[updates]
+metalink=
+baseurl=https://free.nchc.org.tw/fedora/linux/updates/$releasever/Everything/$basearch/

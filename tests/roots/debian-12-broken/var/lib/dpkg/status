@@ -1,0 +1,5 @@
+Package: dpkg
+Status: install ok installed
+Architecture: amd64
+Version: 1.21.22
+

@@ -1,0 +1,5 @@
+[corporate]
+name=Company mirror
+enabled=1
+autorefresh=1
+baseurl=https://repo.example.com/opensuse/tumbleweed/repo/oss/

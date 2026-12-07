@@ -1,0 +1,6 @@
+[repo-update]
+name=openSUSE-Tumbleweed-Update
+enabled=1
+autorefresh=0
+baseurl=https://mirrors.ustc.edu.cn/opensuse/update/tumbleweed/
+gpgkey=https://mirrors.ustc.edu.cn/opensuse/update/tumbleweed/repodata/repomd.xml.key

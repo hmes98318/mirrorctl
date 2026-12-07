@@ -1,0 +1,5 @@
+[home_someone]
+name=A home project
+enabled=1
+autorefresh=1
+baseurl=https://download.opensuse.org/repositories/home:/someone/openSUSE_Tumbleweed/

@@ -1,0 +1,2 @@
+deb http://ftp.halifax.rwth-aachen.de/debian/ bookworm main
+deb http://ftp.halifax.rwth-aachen.de/debian/ bookworm-updates main

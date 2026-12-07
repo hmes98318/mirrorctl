@@ -1,0 +1,4 @@
+Types: deb
+URIs: mirror+file:///etc/apt/mirrors/internal.list
+Suites: trixie
+Components: main

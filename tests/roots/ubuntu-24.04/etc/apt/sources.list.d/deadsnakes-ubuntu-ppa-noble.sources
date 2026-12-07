@@ -1,0 +1,9 @@
+Types: deb
+URIs: https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu/
+Suites: noble
+Components: main
+Signed-By:
+ -----BEGIN PGP PUBLIC KEY BLOCK-----
+ .
+ mQINBFlPZOcBEADOHQCYsbBWMEEB4T3F5bnOWq8Rax/o1xmjbL3o9xrCqcUm
+ -----END PGP PUBLIC KEY BLOCK-----

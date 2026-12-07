@@ -1,0 +1,4 @@
+# Comment of the provider, set apart from the entries.
+
+deb [arch=amd64 trusted=yes signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://ftp.tw.debian.org/debian bookworm main # added by the provider
+deb [ trusted=yes ] http://ftp.tw.debian.org/debian bookworm-updates main

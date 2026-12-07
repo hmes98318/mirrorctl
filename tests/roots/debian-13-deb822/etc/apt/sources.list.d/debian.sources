@@ -1,0 +1,17 @@
+# Comment about the Debian archive
+
+Types: deb deb-src
+URIs: http://deb.debian.org/debian
+  http://ftp.tw.debian.org/debian
+Suites: trixie
+ trixie-updates
+Components: main
+architectures: amd64 arm64
+Trusted: yes
+Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
+
+Enabled: no
+Types: deb
+URIs: http://deb.debian.org/debian
+Suites: trixie-backports
+Components: main

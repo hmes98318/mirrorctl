@@ -1,0 +1,2 @@
+deb https://tools.example.com/apt stable main
+dbe https://typo.example.com/debian bookworm main

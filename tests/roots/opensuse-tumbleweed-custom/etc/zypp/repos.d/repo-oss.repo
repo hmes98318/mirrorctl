@@ -1,0 +1,9 @@
+# The main repository, preferred over the others.
+[repo-oss]
+name=openSUSE-Tumbleweed-Oss
+enabled=1
+autorefresh=1
+baseurl=http://download.opensuse.org/tumbleweed/repo/oss/
+priority=90
+keeppackages=1
+gpgcheck=0

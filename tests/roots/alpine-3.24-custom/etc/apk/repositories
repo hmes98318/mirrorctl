@@ -1,0 +1,12 @@
+# Local settings
+#/media/cdrom/apks
+http://dl-cdn.alpinelinux.org/alpine/v3.24/main/
+https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.24/community
+# https://dl-cdn.alpinelinux.org/alpine/edge/main
+@testing https://dl-cdn.alpinelinux.org/alpine/edge/testing
+
+# Company packages
+https://packages.corp.example/alpine/v3.24/internal
+https://mirror.corp.example/alpine/v3.24/main
+https://mirrors.tuna.tsinghua.edu.cn/postmarketos/v25.12
+/srv/packages

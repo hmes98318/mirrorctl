@@ -1,0 +1,7 @@
+PRETTY_NAME="Kali GNU/Linux Rolling"
+NAME="Kali GNU/Linux"
+VERSION_ID="2026.1"
+VERSION="2026.1"
+VERSION_CODENAME=kali-rolling
+ID=kali
+ID_LIKE=debian

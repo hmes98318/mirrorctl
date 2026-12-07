@@ -1,0 +1,7 @@
+# Managed by mirrorctl, mirror: twds
+[mirrorctl-openSUSE:repo-oss]
+name=repo-oss (${releasever})
+enabled=1
+autorefresh=1
+baseurl=https://mirror.twds.com.tw/opensuse/distribution/leap/${releasever}/repo/oss/$basearch
+gpgkey=http://cdn.opensuse.org/distribution/leap/${releasever}/repo/oss/$basearch/repodata/repomd.xml.key
