@@ -1,0 +1,145 @@
+# Checks every change, builds the script, and runs the container tests: every
+# distribution on amd64, and Debian and Rocky Linux on arm64. The weekly run
+# notices when official images or public mirrors change.
+# A version tag that passes everything gets its files attached to a draft GitHub
+# Release, which a maintainer then publishes.
+name: CI
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check and build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SHELLCHECK_VERSION: v0.11.0
+      SHFMT_VERSION: v3.14.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install ShellCheck and shfmt
+        run: |
+          tools="$RUNNER_TEMP/tools"
+          mkdir -p "$tools"
+          cd "$tools"
+          archive="shellcheck-$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
+          curl -fsSLO "https://github.com/koalaman/shellcheck/releases/download/$SHELLCHECK_VERSION/$archive"
+          curl -fsSLo shfmt "https://github.com/mvdan/sh/releases/download/$SHFMT_VERSION/shfmt_${SHFMT_VERSION}_linux_amd64"
+          sha256sum --check <<SUMS
+          8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $archive
+          76e77641faa025814b77f153b29796b8e6fa2fca03e0c76a691608b86c7ea7bf  shfmt
+          SUMS
+          tar -xJf "$archive" --strip-components=1 "shellcheck-$SHELLCHECK_VERSION/shellcheck"
+          chmod 755 shellcheck shfmt
+          echo "$tools" >>"$GITHUB_PATH"
+      - run: npm ci
+      - run: shfmt -d .
+      - run: shfmt -f . | xargs shellcheck
+      - run: npm run verify
+      - run: npm run build
+      # The release is named after the tag, so the tag must name the version that
+      # the script reports.
+      - name: Check the release tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: node scripts/release.ts --check "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mirrorctl
+          path: dist/
+          if-no-files-found: error
+
+  test:
+    name: Test ${{ matrix.distro }} (${{ matrix.target.arch }})
+    needs: check
+    runs-on: ${{ matrix.target.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        distro:
+          [
+            debian,
+            ubuntu,
+            rocky,
+            almalinux,
+            centos,
+            fedora,
+            opensuse,
+            alpine,
+            arch,
+          ]
+        target:
+          - { arch: amd64, runner: ubuntu-24.04 }
+        include:
+          # arm64 covers only these two distributions. Each entry differs from
+          # every amd64 combination, so it becomes a combination of its own.
+          - distro: debian
+            target: { arch: arm64, runner: ubuntu-24.04-arm }
+          - distro: rocky
+            target: { arch: arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      # The tests run the script that passed the checks.
+      - uses: actions/download-artifact@v8
+        with:
+          name: mirrorctl
+          path: dist
+      - run: >-
+          npm test -- --distro ${{ matrix.distro }}
+          --platform linux/${{ matrix.target.arch }}
+          --pull --require-images --no-build
+
+  # The repository enables release immutability: a published release can no
+  # longer change or take more assets. So the files go on a draft release, and a
+  # maintainer publishes it by hand. Creating a draft starts no workflow; the tag
+  # push does, and so does running this workflow on the tag again.
+  release:
+    name: Attach the release files
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    defaults:
+      run:
+        working-directory: dist
+    steps:
+      # The release carries the script that the tests ran.
+      - uses: actions/download-artifact@v8
+        with:
+          name: mirrorctl
+          path: dist
+      - run: sha256sum --check mirrorctl.sh.sha256
+      # A draft that a maintainer created keeps its notes. A published release
+      # is never touched, because --clobber would replace its files.
+      - name: Attach the files to the draft release
+        run: |
+          if ! draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            gh release create "$TAG" --draft --verify-tag --generate-notes --title "$TAG"
+            draft=true
+          fi
+          if [ "$draft" != true ]; then
+            echo "::error::Release $TAG is already published"
+            exit 1
+          fi
+          gh release upload "$TAG" mirrorctl.sh mirrorctl.sh.sha256 --clobber
