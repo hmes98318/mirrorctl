@@ -9,8 +9,11 @@ _MC_SURVEY_PARALLEL=4
 _MC_SURVEY_MEASURED=12
 
 # Seconds that the speed measurement of --mirror auto runs, at least, before it
-# stops starting batches once one mirror has been measured.
+# stops starting batches once one mirror has been measured. The check of latency
+# of --mirror auto waits for the mirrors that have not answered in the same way,
+# for _MC_AUTO_LATENCY_WAIT seconds.
 _MC_AUTO_SPEED_WAIT=5
+_MC_AUTO_LATENCY_WAIT=2
 # Seconds that each download of that measurement may take.
 _MC_AUTO_DOWNLOAD_LIMIT=5
 

@@ -6,6 +6,10 @@
 # Requests in flight at the same time.
 _MC_LATENCY_PARALLEL=32
 
+# Seconds after which latency_measure stops waiting for the requests that have not
+# been answered, once one has been answered with "online". Empty to wait for all.
+_MC_LATENCY_WAIT=''
+
 # What sends the requests: "curl", "wget" (GNU), "busybox", or "none". Empty until
 # latency_init chose.
 _MC_LATENCY_TOOL=''
@@ -135,9 +139,13 @@ latency_probe_all() {
 
 # latency_measure PROGRESS KEY URL...: records the result of every key that has
 # none yet. Runs "PROGRESS DONE TOTAL" as results arrive, unless PROGRESS is
-# empty. A key must not contain spaces.
+# empty. A key must not contain spaces. With _MC_LATENCY_WAIT set, it ends once
+# that many seconds have passed and a key is online, and the keys that have not
+# answered by then get no result: the requests for them go on until they time out,
+# and nobody reads what they find.
 latency_measure() {
-  local progress=$1 key state value done_count=0
+  local progress=$1 key state value done_count=0 online=0 started=$SECONDS
+  local status directory results pid
   local -a queue=()
   shift
   [[ -n $_MC_LATENCY_TOOL ]] || latency_init
@@ -146,11 +154,30 @@ latency_measure() {
     shift 2
   done
   ((${#queue[@]} > 0)) || return 0
-  while read -r key state value; do
-    _MC_LATENCY[$key]="$state $value"
-    done_count=$((done_count + 1))
-    [[ -z $progress ]] || "$progress" "$done_count" $((${#queue[@]} / 2))
-  done < <(latency_probe_all "${queue[@]}")
+  directory=$(mktemp -d "${TMPDIR:-/tmp}/mirrorctl.XXXXXX") || return 1
+  mkfifo "$directory/results" || return 1
+  # The requests run in the background, so that they can be stopped before they
+  # have all been sent.
+  latency_probe_all "${queue[@]}" >"$directory/results" 2>/dev/null &
+  pid=$!
+  exec {results}<"$directory/results"
+  rm -rf "$directory"
+  while :; do
+    status=0
+    read -r -t 0.1 -u "$results" key state value || status=$?
+    if ((status == 0)); then
+      _MC_LATENCY[$key]="$state $value"
+      done_count=$((done_count + 1))
+      [[ $state != online ]] || online=$((online + 1))
+      [[ -z $progress ]] || "$progress" "$done_count" $((${#queue[@]} / 2))
+    elif ((status <= 128)); then
+      break
+    fi
+    [[ -z $_MC_LATENCY_WAIT ]] || ((online == 0 || SECONDS - started < _MC_LATENCY_WAIT)) || break
+  done
+  exec {results}<&-
+  kill "$pid" 2>/dev/null || true
+  wait "$pid" 2>/dev/null || true
 }
 
 # latency_grade RESULT: prints how a result rates: "good" below 200 ms, "fair"

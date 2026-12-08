@@ -362,5 +362,45 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
           }),
         ),
     );
+
+    // Every other mirror of the catalog keeps its answers back for 20 seconds, and
+    // a check of latency waits 6 seconds for one at most. The mirrors that
+    // answer are spread over the list, so that some of them are among those that
+    // are asked first.
+    void test(
+      `${run.label}: the check of latency does not wait for mirrors that are slow once one has answered`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            Object.fromEntries(
+              CATALOG_HOSTS.filter((_host, index) => index % 2 === 0).map(
+                (host) => [host, { answer: 20_000, index: 0 }],
+              ),
+            ),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const started = Date.now();
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+              const seconds = (Date.now() - started) / 1000;
+
+              assertExit(result, 0);
+              assert.match(
+                result.stdout,
+                /^Done: applied the configuration for /m,
+              );
+              assert.ok(seconds < 5, `the run took ${String(seconds)} seconds`);
+            }),
+        ),
+    );
   }
 });
