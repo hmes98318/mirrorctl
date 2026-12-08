@@ -39,7 +39,7 @@ The menu, apply, restore, and backups need root.
 Options:
   --mirror <id|auto|official|url>
                           Target of apply: a mirror of the list, the nearby
-                          mirror that answers fastest and works, the official
+                          mirror that downloads fastest and works, the official
                           sources, or the repository tree of another mirror
   --security <official|url>
                           Source of security updates (Debian and Ubuntu)

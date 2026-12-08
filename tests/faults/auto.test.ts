@@ -2,9 +2,11 @@
  * Failure seam for the automatic choice of a mirror: a fake mirror stands in for
  * every mirror of the list and answers differently for each host, while the
  * package manager of Debian is replaced by one that finds nothing to complain
- * about.
+ * about. The hosts differ in how soon they answer and how fast they send the
+ * index that the speed measurement downloads.
  */
 import assert from "node:assert/strict";
+import type { ServerResponse } from "node:http";
 import { describe, test } from "node:test";
 
 import { interceptVerification } from "../support/apt-faults.ts";
@@ -14,9 +16,10 @@ import {
   repository,
   withFakeMirror,
 } from "../support/fake-mirror.ts";
-import type { Handler } from "../support/fake-mirror.ts";
+import type { FakeMirror, Handler } from "../support/fake-mirror.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
 import {
+  CATALOG_HOSTS,
   catalogMirror,
   FIXED,
   hostOf,
@@ -24,8 +27,11 @@ import {
 } from "../support/mirror.ts";
 import { assertExit, plainMirrorctl, snapshot } from "../support/mirrorctl.ts";
 
-/** A mirror that answers at once but has no packages. */
-const LACKING = catalogMirror(OTHER_MIRROR);
+/**
+ * A second mirror of the catalog. In the tests that pass it over it answers at
+ * once but has no packages; in the others it downloads faster than the first.
+ */
+const OTHER = catalogMirror(OTHER_MIRROR);
 
 /** How long the mirror that works takes to answer, which is longer. */
 const SLOW_MS = 300;
@@ -35,8 +41,9 @@ type Behavior = "works" | "lacks packages" | "is down";
 
 /**
  * Answers for the host named in a proxied request, as each host is meant to
- * behave. The release file of a mirror that lacks packages is there, which is all
- * that the check of latency asks for.
+ * behave. The release file of a mirror that lacks packages is there, and so is
+ * its index for a download, which is all that the measurements of latency and
+ * speed ask for; the checks of apt before it switches find no index.
  */
 function mirrors(behavior: (host: string) => Behavior): Handler {
   return (request, response) => {
@@ -48,7 +55,9 @@ function mirrors(behavior: (host: string) => Behavior): Handler {
     if (how === "is down") {
       response.writeHead(503).end();
     } else if (how === "lacks packages") {
-      if (pathname.endsWith("/InRelease")) {
+      const download =
+        request.method === "GET" && pathname.endsWith("/Packages.xz");
+      if (pathname.endsWith("/InRelease") || download) {
         repository(() => new Date())(request, response);
       } else {
         notFound(request, response);
@@ -61,6 +70,89 @@ function mirrors(behavior: (host: string) => Behavior): Handler {
   };
 }
 
+/** Size of the index that the speed measurement downloads: 3 MiB. */
+const INDEX_BYTES = 3 * 1024 * 1024;
+
+/** How long a stalled index keeps the rest of its data back. */
+const STALL_MS = 30_000;
+
+/** How a host answers, in milliseconds. */
+interface Host {
+  /** The time before it answers anything but the index. */
+  readonly answer: number;
+  /**
+   * The time before it sends the index, or "stalls" for an index of which it
+   * sends the start at once and the rest much later, so that the download is
+   * cut off by its time limit.
+   */
+  readonly index: number | "stalls";
+}
+
+/**
+ * Answers every host as `hosts` says, and a host that it does not name as
+ * `others` says, or with "503 Service Unavailable" without it. A host that is
+ * "down" gets that answer too. Every other host has the release file and the
+ * index.
+ */
+function timed(
+  hosts: Readonly<Record<string, Host | "down">>,
+  others?: Host,
+): Handler {
+  return (request, response: ServerResponse) => {
+    const { hostname, pathname } = new URL(
+      request.url ?? "",
+      "http://unknown.invalid",
+    );
+    const host = hosts[hostname] ?? others;
+    if (host === undefined || host === "down") {
+      response.writeHead(503).end();
+      return;
+    }
+    const index = pathname.endsWith("/Packages.xz");
+    if (index && host.index === "stalls") {
+      response.writeHead(200);
+      response.write(Buffer.alloc(INDEX_BYTES / 3));
+      setTimeout(() => {
+        response.end();
+      }, STALL_MS).unref();
+      return;
+    }
+    const delay = index
+      ? host.index === "stalls"
+        ? 0
+        : host.index
+      : host.answer;
+    setTimeout(() => {
+      if (index) {
+        response.writeHead(200).end(Buffer.alloc(INDEX_BYTES));
+      } else {
+        repository(() => new Date())(request, response);
+      }
+    }, delay).unref();
+  };
+}
+
+/**
+ * Every mirror of the catalog as `hosts` says, and as "down" those that it does
+ * not name. The official hosts are not among them.
+ */
+function catalog(
+  hosts: Readonly<Record<string, Host | "down">>,
+): Record<string, Host | "down"> {
+  return {
+    ...Object.fromEntries(CATALOG_HOSTS.map((host) => [host, "down" as const])),
+    ...hosts,
+  };
+}
+
+/** A host that answers and sends the index at once. */
+const QUICK: Host = { answer: 0, index: 0 };
+
+/** How many times a mirror was asked for the index of the speed measurement. */
+function indexRequests(mirror: FakeMirror): number {
+  return mirror.requests.filter((path) => path.endsWith("/Packages.xz")).length;
+}
+
 const runs = await runsFor("debian", ["debian-13"]);
 
 void describe("automatic choice", { concurrency: concurrency() }, () => {
@@ -71,7 +163,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
       () =>
         withFakeMirror(
           mirrors((host) => {
-            if (host === hostOf(LACKING)) {
+            if (host === hostOf(OTHER)) {
               return "lacks packages";
             }
             return host === hostOf(FIXED) ? "works" : "is down";
@@ -90,7 +182,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
               assertExit(result, 0);
               assert.match(
                 result.stderr,
-                new RegExp(`^Warning: ${LACKING.id} cannot be used$`, "m"),
+                new RegExp(`^Warning: ${OTHER.id} cannot be used$`, "m"),
               );
               assert.match(
                 result.stderr,
@@ -113,7 +205,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
                   "m",
                 ),
               );
-              assert.doesNotMatch(sources, new RegExp(hostOf(LACKING)));
+              assert.doesNotMatch(sources, new RegExp(hostOf(OTHER)));
             }),
         ),
     );
@@ -167,7 +259,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
               assertExit(result, 4);
               assert.match(
                 result.stderr,
-                new RegExp(`^Warning: ${LACKING.id} cannot be used$`, "m"),
+                new RegExp(`^Warning: ${OTHER.id} cannot be used$`, "m"),
               );
               assert.match(
                 result.stderr,
@@ -175,6 +267,99 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
               );
               assert.equal(await snapshot(container, "/etc/apt"), original);
             }),
+        ),
+    );
+    void test(
+      `${run.label}: the mirror that downloads fastest is chosen over the one that answers first`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            catalog({
+              [hostOf(FIXED)]: { answer: 0, index: 1500 },
+              [hostOf(OTHER)]: { answer: 300, index: 0 },
+            }),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              assert.match(
+                result.stdout,
+                new RegExp(
+                  `^Done: applied the configuration for ${OTHER.id}\\.$`,
+                  "m",
+                ),
+              );
+              const sources = await container.readFile(
+                "/etc/apt/sources.list.d/debian.sources",
+              );
+              assert.match(
+                sources,
+                new RegExp(
+                  `^# Managed by mirrorctl, mirror: ${OTHER.id}$`,
+                  "m",
+                ),
+              );
+            }),
+        ),
+    );
+
+    void test(
+      `${run.label}: the speed measurement is limited to 12 mirrors`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(timed({}, QUICK), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptVerification(container, "exit 0");
+
+            const result = await container.sh(
+              plainMirrorctl(
+                "apply --mirror auto --yes",
+                `http_proxy=${mirror.url} `,
+              ),
+            );
+
+            assertExit(result, 0);
+            assert.equal(indexRequests(mirror), 12);
+          }),
+        ),
+    );
+
+    // Every download is cut off by its time limit of 5 seconds, after which the
+    // measurement has run for the time that it waits for, so one batch of four
+    // is the most that it starts.
+    void test(
+      `${run.label}: the speed measurement stops when one mirror is measured and the time is up`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(timed({}, { answer: 0, index: "stalls" }), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptVerification(container, "exit 0");
+
+            const result = await container.sh(
+              plainMirrorctl(
+                "apply --mirror auto --yes",
+                `http_proxy=${mirror.url} `,
+              ),
+            );
+
+            assertExit(result, 0);
+            const measured = indexRequests(mirror);
+            assert.ok(
+              measured > 0 && measured < 12,
+              `${String(measured)} mirrors were measured`,
+            );
+          }),
         ),
     );
   }

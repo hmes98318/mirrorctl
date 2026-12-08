@@ -76,6 +76,11 @@ export function hostOf(mirror: Mirror): string {
   return new URL(mirror.url).hostname;
 }
 
+/** The host names of every mirror of the catalog. */
+export const CATALOG_HOSTS: readonly string[] = [
+  ...new Set(CATALOG.map(hostOf)),
+];
+
 /**
  * Returns the address of a repository tree of a mirror, written the way mirrorctl
  * writes it into the sources of a system. The key is the one of the catalog, such

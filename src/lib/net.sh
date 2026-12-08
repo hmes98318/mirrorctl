@@ -39,16 +39,21 @@ net_explain() {
   esac
 }
 
+# Seconds that each download of net_fetch and net_speed may take; empty for their
+# own limits, 120 and 10. --mirror auto sets it for the downloads that it races.
+_MC_PROBE_LIMIT=''
+
 # net_fetch URL FILE: downloads URL into FILE. On failure, sets _MC_NET_ERROR.
 net_fetch() {
   local url=$1 file=$2 status=0
   case $_MC_NET_TOOL in
     curl)
-      curl -fsSL -A "$_MC_NET_AGENT" --connect-timeout 10 --max-time 120 -o "$file" "$url" \
-        >"$file.log" 2>&1 || status=$?
+      curl -fsSL -A "$_MC_NET_AGENT" --connect-timeout 10 --max-time "${_MC_PROBE_LIMIT:-120}" \
+        -o "$file" "$url" >"$file.log" 2>&1 || status=$?
       ;;
     wget)
-      wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" >"$file.log" 2>&1 || status=$?
+      timeout "${_MC_PROBE_LIMIT:-120}" wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" \
+        >"$file.log" 2>&1 || status=$?
       ;;
     *) return 1 ;;
   esac
@@ -76,13 +81,13 @@ net_clock() {
 }
 
 # net_speed URL FILE: prints the download speed of URL in bytes per second,
-# measured for at most about 10 seconds. FILE may receive the data.
+# measured for at most about 10 seconds, or _MC_PROBE_LIMIT. FILE may receive the data.
 net_speed() {
   local url=$1 file=$2 status=0 result size milliseconds start code time
   case $_MC_NET_TOOL in
     curl)
       # Four megabytes are enough to tell mirrors apart.
-      result=$(curl -sSL -A "$_MC_NET_AGENT" --connect-timeout 10 --max-time 10 -r 0-4194303 \
+      result=$(curl -sSL -A "$_MC_NET_AGENT" --connect-timeout 10 --max-time "${_MC_PROBE_LIMIT:-10}" -r 0-4194303 \
         -o /dev/null -w '%{http_code} %{size_download} %{time_total}' "$url" 2>"$file.log") ||
         status=$?
       # 28 means the time ran out, which still measures the speed.
@@ -96,8 +101,8 @@ net_speed() {
       ;;
     wget)
       start=$(net_clock)
-      timeout 10 wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" >"$file.log" 2>&1 ||
-        status=$?
+      timeout "${_MC_PROBE_LIMIT:-10}" wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" \
+        >"$file.log" 2>&1 || status=$?
       milliseconds=$((($(net_clock) - start) / 1000))
       # timeout ends wget with 124 or, in BusyBox, with its signal.
       ((status == 0 || status == 124 || status == 143)) || return 1

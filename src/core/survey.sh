@@ -8,6 +8,12 @@ _MC_SURVEY_PARALLEL=4
 # seconds and a few megabytes, so more of them would take minutes.
 _MC_SURVEY_MEASURED=12
 
+# Seconds that the speed measurement of --mirror auto runs, at least, before it
+# stops starting batches once one mirror has been measured.
+_MC_AUTO_SPEED_WAIT=5
+# Seconds that each download of that measurement may take.
+_MC_AUTO_DOWNLOAD_LIMIT=5
+
 # Mirrors chosen for display, nearest first, and the heading of each.
 _MC_SURVEY_IDS=()
 _MC_SURVEY_GROUPS=()
@@ -187,6 +193,61 @@ survey_answered() {
   while read -r _ _ id; do
     _MC_SURVEY_IDS+=("$id")
   done < <(printf '%s' "$lines" | sort -k 1,1n -k 2,2n)
+}
+
+# survey_any_speed COUNT: succeeds when one of the first COUNT measurements of
+# survey_by_speed found a speed.
+survey_any_speed() {
+  local i speed
+  for ((i = 1; i <= $1; i++)); do
+    read -r speed _ <"$_MC_STAGE/survey.$i.result" || continue
+    ((speed == 0)) || return 0
+  done
+  return 1
+}
+
+# survey_by_speed: puts the chosen mirrors, which have all answered, in the order
+# of how fast they download, the fastest first. Only the first _MC_SURVEY_MEASURED
+# of them are measured, four at a time. After a batch that ends once the time of
+# _MC_AUTO_SPEED_WAIT seconds is up and a mirror has been measured, no more
+# batches start: the fastest has been found, and the slower ones do not matter.
+# Those that could not be measured, and those that were not reached, follow in the
+# order they had.
+survey_by_speed() {
+  local release id number=0 started=$SECONDS speed i lines=''
+  local -A measured=()
+  local -a ordered=()
+  ((${#_MC_SURVEY_IDS[@]} > 1)) || return 0
+  log_step "Measuring the download speed"
+  release=$(backend speed_release)
+  for id in "${_MC_SURVEY_IDS[@]:0:_MC_SURVEY_MEASURED}"; do
+    number=$((number + 1))
+    (
+      _MC_PROBE_LIMIT=$_MC_AUTO_DOWNLOAD_LIMIT
+      survey_measure "$id" "$number" '' "$release"
+    ) >"$_MC_STAGE/survey.$number.result" &
+    ((number % _MC_SURVEY_PARALLEL == 0)) || continue
+    wait
+    ((SECONDS - started < _MC_AUTO_SPEED_WAIT)) || ! survey_any_speed "$number" || break
+  done
+  wait
+  for ((i = 1; i <= number; i++)); do
+    read -r speed id _ <"$_MC_STAGE/survey.$i.result" || continue
+    ((speed == 0)) || lines+="$speed $i $id"$'\n'
+  done
+  while read -r speed _ id; do
+    ordered+=("$id")
+    measured[$id]=$speed
+  done < <(printf '%s' "$lines" | sort -k 1,1nr -k 2,2n)
+  for id in "${_MC_SURVEY_IDS[@]}"; do
+    [[ -n ${measured[$id]+set} ]] || ordered+=("$id")
+  done
+  _MC_SURVEY_IDS=("${ordered[@]}")
+  if ((${#measured[@]} > 0)); then
+    log_info "${ordered[0]} downloads fastest, at $(survey_speed "${measured[${ordered[0]}]}")"
+  else
+    log_info "No mirror could be measured; they keep the order of their latency"
+  fi
 }
 
 survey_none() {

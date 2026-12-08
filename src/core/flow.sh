@@ -137,12 +137,12 @@ flow_try_mirror() {
   plan_is_empty || backend trial
 }
 
-# flow_choose_mirror: sets the target to the nearby mirror that answers fastest and
-# whose sources the package manager can read. A mirror that does not work is told
+# flow_choose_mirror: sets the target to the nearby mirror that downloads fastest
+# and whose sources the package manager can read. A mirror that does not work is told
 # and the next one is tried; the run ends when none does.
 flow_choose_mirror() {
   local id status log=$_MC_STAGE/choose.log
-  log_step "Choosing the mirror that answers fastest"
+  log_step "Choosing the fastest mirror"
   location_detect
   log_info "$(location_describe)"
   survey_select near
@@ -150,6 +150,7 @@ flow_choose_mirror() {
   survey_answered
   ((${#_MC_SURVEY_IDS[@]} > 0)) ||
     die "$_MC_EXIT_PRECHECK" "No mirror of the catalog answers for this system; the system was not changed"
+  survey_by_speed
   # The trials run in subshells, which could not tell where this directory is.
   plan_share || die "$_MC_EXIT_PRECHECK" "Cannot create a temporary directory"
   for id in "${_MC_SURVEY_IDS[@]}"; do
