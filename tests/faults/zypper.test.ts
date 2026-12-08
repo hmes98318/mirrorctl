@@ -43,6 +43,25 @@ exec /usr/bin/zypper "$@"
   await container.mustSh("chmod 755 /usr/local/bin/zypper");
 }
 
+/**
+ * Sets the clock that mirrorctl reads two days ahead. A mirror is blamed for
+ * lagging only when the official source published more than a day ago, and the
+ * official source of a maintained release publishes whenever it likes, so the
+ * test must not depend on when it runs.
+ */
+async function advanceClock(container: Container): Promise<void> {
+  await container.writeFile(
+    "/usr/local/bin/date",
+    `#!/bin/sh
+case "$*" in
+  '-u +%s') echo $(($(/usr/bin/date -u +%s) + 172800)) ;;
+  *) exec /usr/bin/date "$@" ;;
+esac
+`,
+  );
+  await container.mustSh("chmod 755 /usr/local/bin/date");
+}
+
 /** A mirror that answers every metadata file with data zypper cannot read. */
 const damaged: Handler = (request, response) => {
   if (request.url?.endsWith("/repodata/repomd.xml") !== true) {
@@ -170,6 +189,7 @@ void describe("zypper failures", { concurrency: concurrency() }, () => {
         withFakeMirror(metadata(1), (mirror) =>
           withContainer(run, async (container) => {
             await interceptRefresh(container, 0);
+            await advanceClock(container);
 
             const applied = await mirrorctl(
               container,
