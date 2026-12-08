@@ -11,6 +11,7 @@ import { REPOSITORY_ROOT } from "../../scripts/lib/build.ts";
 import { capture } from "../../scripts/lib/process.ts";
 import type { CommandResult } from "../../scripts/lib/process.ts";
 import type { Platform } from "./matrix.ts";
+import { TEST_TIME_ZONE } from "./mirror.ts";
 
 /** Label that marks containers created by the tests. */
 export const CONTAINER_LABEL = "mirrorctl-test";
@@ -68,6 +69,8 @@ async function start(spec: ContainerSpec): Promise<string> {
       `${CONTAINER_LABEL}=${process.env.MC_TEST_RUN_ID ?? "manual"}`,
       "--add-host",
       "host.docker.internal:host-gateway",
+      "--env",
+      `TZ=${TEST_TIME_ZONE}`,
       "--mount",
       bindMount(path.join(REPOSITORY_ROOT, "dist"), "/mirrorctl"),
       "--mount",

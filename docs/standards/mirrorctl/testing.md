@@ -31,6 +31,7 @@ Test mirrorctl only through the command line of the built script, run inside con
 
 - Name a mirror of the catalog only through `tests/support/mirror.ts`, so that using another one is a change in that module and nowhere else. What the fixture systems under `tests/roots/` record is input, and keeps the mirror it was recorded with.
 - End-to-end tests that reach real public mirrors pass `--mirror auto` and check the system against the mirror that mirrorctl reports it chose. Use a fixed mirror only when the expectation depends on what that mirror carries, such as a release that has left the mirrors, and state why in a comment.
+- Test containers run with the time zone that `tests/support/mirror.ts` names, so that mirrorctl finds the country and `--mirror auto` measures the mirrors near it instead of every mirror of the catalog. A test of a system whose location is unknown sets its own time zone.
 
 ## Containers
 

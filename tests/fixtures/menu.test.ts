@@ -20,6 +20,9 @@ const hosts = [...debianHost, ...centosHost];
 
 const MENU = "bash /mirrorctl/mirrorctl.sh";
 
+/** The menu of a system whose time zone names no country: UTC, as a server has. */
+const MENU_WITHOUT_COUNTRY = `TZ=UTC ${MENU}`;
+
 /**
  * Runs a command and then reports its status and whether the settings of the
  * terminal are the ones it started with.
@@ -184,7 +187,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
         withContainer(run, async (container) => {
           await fakeCurl(container, {});
 
-          await runOnTerminal(container, MENU, [
+          await runOnTerminal(container, MENU_WITHOUT_COUNTRY, [
             { see: /Location unknown/, type: "1" },
             {
               see: /Choose a mirror[\s\S]*Country: All \(c\)[\s\S]*East Asia/,
@@ -393,20 +396,24 @@ void describe(
 
             // Without a country, the picker starts at "All countries", and the
             // worldwide mirrors come right after.
-            const session = await runOnTerminal(container, MENU, [
-              { see: /Location unknown/, type: "1" },
-              { see: /Choose a mirror/, type: "c" },
-              {
-                see: /Filter by country[\s\S]*Worldwide +-- +\d+/,
-                type: KEYS.down,
-              },
-              { see: /Filter by country/, type: KEYS.enter },
-              {
-                see: /Country: Worldwide \(c\)[\s\S]*Cloudflare Mirrors +--/,
-                type: "q",
-              },
-              { see: /What do you want to do\?/, type: "q" },
-            ]);
+            const session = await runOnTerminal(
+              container,
+              MENU_WITHOUT_COUNTRY,
+              [
+                { see: /Location unknown/, type: "1" },
+                { see: /Choose a mirror/, type: "c" },
+                {
+                  see: /Filter by country[\s\S]*Worldwide +-- +\d+/,
+                  type: KEYS.down,
+                },
+                { see: /Filter by country/, type: KEYS.enter },
+                {
+                  see: /Country: Worldwide \(c\)[\s\S]*Cloudflare Mirrors +--/,
+                  type: "q",
+                },
+                { see: /What do you want to do\?/, type: "q" },
+              ],
+            );
 
             const filtered = lastFrame(session, /Country: Worldwide \(c\)/);
             assert.doesNotMatch(filtered, /East Asia|Europe/);

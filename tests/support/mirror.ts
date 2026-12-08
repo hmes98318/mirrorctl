@@ -16,6 +16,13 @@ import type { Mirror } from "../../scripts/lib/mirrors.ts";
 export const LIVE_MIRROR = "auto";
 
 /**
+ * The time zone of every test container, from which mirrorctl finds the country.
+ * Without one the location is unknown and `--mirror auto` measures every mirror
+ * of the catalog that carries the system, instead of those near Taiwan.
+ */
+export const TEST_TIME_ZONE = "Asia/Taipei";
+
+/**
  * Id of the mirror of the catalog that tests with fixed expectations switch to:
  * those that run on fixtures, and those whose fake mirror stands in for it.
  */

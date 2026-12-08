@@ -747,7 +747,7 @@ flowchart TD
 
 - 樣本包含安裝程式與雲端映像的佈局，依上游的產生器撰寫。apt 系需要這些樣本，因為安裝程式與雲端映像寫出的來源檔和容器映像不同（[Debian](distro-support.md#debian)、[Ubuntu](distro-support.md#ubuntu)）；Rocky、AlmaLinux、CentOS 與 Fedora 的容器映像中，`.repo` 檔與套件的原始內容一致，同版本套件裝在實機上會得到相同的檔案。
 - 端到端測試以「切回官方後的有效套件庫集合與映像原廠相同」檢查模板是否與上游脫節。
-- 測試用到的鏡像站集中在 [`tests/support/mirror.ts`](../tests/support/mirror.ts)，測試檔不直接寫鏡像站的名稱與網址，要換用別的站台只改這一處。連到真實鏡像站的端到端測試一律用 `--mirror auto`，再依 mirrorctl 回報選中的站台檢查系統。預期值取決於特定站台的測試改用固定的站台，例如已離開鏡像站的發行版要走封存站、樣本與故障測試的輸出內容；`tests/roots/` 內記錄的備份是輸入資料，保留記錄當時的站台。
+- 測試用到的鏡像站集中在 [`tests/support/mirror.ts`](../tests/support/mirror.ts)，測試檔不直接寫鏡像站的名稱與網址，要換用別的站台只改這一處。連到真實鏡像站的端到端測試一律用 `--mirror auto`，再依 mirrorctl 回報選中的站台檢查系統。測試容器的時區（`TZ`）也定義在這個檔案：位置不明時 `--mirror auto` 要量全部支援本系統的鏡像站，設了時區就只量所在國家附近的。預期值取決於特定站台的測試改用固定的站台，例如已離開鏡像站的發行版要走封存站、樣本與故障測試的輸出內容；`tests/roots/` 內記錄的備份是輸入資料，保留記錄當時的站台。
 - 官方映像太精簡、缺少 mirrorctl 需要的軟體時，以 `tests/images/` 的 Dockerfile 衍生測試專用映像（`mirrorctl-test/<版本>:<架構>`），而不是在每個測試容器內安裝：同樣的套件只下載一次，容器啟動就能用，「映像缺什麼」也集中在一處。
 - 需要衍生映像的是下表的發行版，其餘（Rocky、AlmaLinux、CentOS、Fedora、openSUSE）直接使用官方映像。映像加入的軟體只限 mirrorctl 需要的部分，其他設定維持原樣，因此「切回官方後與映像原廠相同」的比對不受影響。
 
