@@ -40,6 +40,19 @@ function activeSources(container: Container): Promise<string> {
 }
 
 /**
+ * The source entries without those of the security suites. A mirror that carries
+ * no security suite leaves them official, and the mirror that mirrorctl chooses is
+ * not known beforehand. An entry is a paragraph of a file in the deb822 format or
+ * a line of one in the one-line format.
+ */
+function withoutSecurity(sources: string): string {
+  return sources
+    .split(/\n\s*\n|\n(?=deb(?:-src)? )/)
+    .filter((entry) => !entry.includes("security"))
+    .join("\n");
+}
+
+/**
  * What apt would download, without the addresses, to show that a switch loses no
  * suite, component, or source type.
  */
@@ -69,7 +82,10 @@ void describe("apt on a mirror", { concurrency: concurrency() }, () => {
           assert.equal(await effectiveSources(container), before);
           const sources = await activeSources(container);
           assert.match(sources, address);
-          assert.doesNotMatch(sources, /(debian\.org|ubuntu\.com)/);
+          assert.doesNotMatch(
+            withoutSecurity(sources),
+            /(debian\.org|ubuntu\.com)/,
+          );
           const installed = await container.mustSh(
             "apt-get update && apt-get install -y --no-install-recommends hello && hello",
           );
