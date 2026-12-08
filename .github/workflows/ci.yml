@@ -1,6 +1,6 @@
 # Checks every change, builds the script, and runs the container tests: every
-# distribution on amd64, and Debian and Rocky Linux on arm64. The weekly run
-# notices when official images or public mirrors change.
+# distribution on amd64, and Debian and Rocky Linux on arm64. It runs when
+# commits are pushed, never on a schedule.
 # A version tag that passes everything gets its files attached to a draft GitHub
 # Release, which a maintainer then publishes.
 name: CI
@@ -8,8 +8,6 @@ name: CI
 on:
   push:
   pull_request:
-  schedule:
-    - cron: "23 3 * * 1"
   workflow_dispatch:
 
 permissions:

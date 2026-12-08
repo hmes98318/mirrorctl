@@ -134,7 +134,7 @@ npm run check-mirrors
 
 ## 常見修改
 
-發行版與鏡像站的變動由每週排程的 CI 與 `npm run check-mirrors` 發現。
+發行版與鏡像站的變動由 `npm run check-mirrors` 發現；CI 只在有推送時執行，不會發現這類變動。
 
 **發行版版本**：
 

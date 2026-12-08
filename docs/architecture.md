@@ -769,7 +769,7 @@ flowchart TD
 - 預設來源與檔案清單因架構而異（例如 Ubuntu 在 arm64 用 `ubuntu-ports`），所以兩種架構都要跑。CI 的 amd64 涵蓋全部發行版，arm64 只涵蓋 Debian 與 Rocky Linux，其餘發行版的 arm64 用 `--platform linux/arm64` 另外驗證。
 - 靜態檢查：ShellCheck、shfmt、建置產物的 `bash -n`。
 
-GitHub Actions（[`ci.yml`](../.github/workflows/ci.yml)）在推送與 PR 時先做靜態檢查並建置，再以同一份建置產物依發行版跑容器測試：amd64 的 runner 涵蓋全部發行版，arm64 的 runner 只跑 Debian 與 Rocky Linux（Arch 只有 amd64）。任何映像拉不到就讓工作失敗（`npm test -- --require-images`），避免版本被略過卻顯示通過。每週另排程執行一次，用來發現官方映像或公開鏡像站的變動。推送版本標籤時，靜態檢查工作另外確認標籤與版本號相同，全部測試通過後再[發佈 Release](#31-版本管理)。
+GitHub Actions（[`ci.yml`](../.github/workflows/ci.yml)）在推送與 PR 時先做靜態檢查並建置，再以同一份建置產物依發行版跑容器測試：amd64 的 runner 涵蓋全部發行版，arm64 的 runner 只跑 Debian 與 Rocky Linux（Arch 只有 amd64）。任何映像拉不到就讓工作失敗（`npm test -- --require-images`），避免版本被略過卻顯示通過。CI 只在推送、Pull Request 或手動執行時跑，不定期執行。推送版本標籤時，靜態檢查工作另外確認標籤與版本號相同，全部測試通過後再[發佈 Release](#31-版本管理)。
 
 ## 16. 已知限制
 
