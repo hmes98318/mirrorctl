@@ -7,7 +7,7 @@
 需要下列工具：
 
 - Node.js 24
-- Docker，Engine API 1.49 以上
+- Docker，Engine API 1.48 以上
 - ShellCheck 與 shfmt（CI 使用的版本記在 [`ci.yml`](../.github/workflows/ci.yml)）
 
 取得原始碼後先安裝相依套件：
