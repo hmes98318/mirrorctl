@@ -146,6 +146,7 @@ flow_choose_mirror() {
   location_detect
   log_info "$(location_describe)"
   survey_select near
+  survey_without_china
   _MC_LATENCY_WAIT=$_MC_AUTO_LATENCY_WAIT
   survey_check ''
   _MC_LATENCY_WAIT=''

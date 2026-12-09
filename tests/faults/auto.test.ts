@@ -21,6 +21,7 @@ import { concurrency, runsFor } from "../support/matrix.ts";
 import {
   CATALOG_HOSTS,
   catalogMirror,
+  CHINA,
   FIXED,
   hostOf,
   OTHER_MIRROR,
@@ -152,6 +153,15 @@ const QUICK: Host = { answer: 0, index: 0 };
 function indexRequests(mirror: FakeMirror): number {
   return mirror.requests.filter((path) => path.endsWith("/Packages.xz")).length;
 }
+
+/**
+ * The ways that a system says it is in Taiwan: its time zone, which the test
+ * containers have, or the option, given to a system whose time zone says nothing.
+ */
+const TAIWAN_SYSTEMS = [
+  { how: "the time zone", environment: "", options: "" },
+  { how: "the option", environment: "TZ=UTC ", options: "--country TW " },
+] as const;
 
 const runs = await runsFor("debian", ["debian-13"]);
 
@@ -307,6 +317,84 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
                 sources,
                 new RegExp(
                   `^# Managed by mirrorctl, mirror: ${OTHER.id}$`,
+                  "m",
+                ),
+              );
+            }),
+        ),
+    );
+
+    // The mirror in China answers at once and sends its index at once, so that it
+    // wins unless it is left out.
+    for (const system of TAIWAN_SYSTEMS) {
+      void test(
+        `${run.label}: a system in Taiwan, by ${system.how}, does not measure mirrors in China`,
+        { skip: run.skip },
+        () =>
+          withFakeMirror(
+            timed(
+              catalog({
+                [hostOf(CHINA)]: QUICK,
+                [hostOf(FIXED)]: { answer: 300, index: 1500 },
+              }),
+              QUICK,
+            ),
+            (mirror) =>
+              withContainer(run, async (container) => {
+                await interceptVerification(container, "exit 0");
+
+                const result = await container.sh(
+                  plainMirrorctl(
+                    `apply --mirror auto ${system.options}--yes`,
+                    `http_proxy=${mirror.url} ${system.environment}`,
+                  ),
+                );
+
+                assertExit(result, 0);
+                assert.match(
+                  result.stdout,
+                  new RegExp(
+                    `^Done: applied the configuration for ${FIXED.id}\\.$`,
+                    "m",
+                  ),
+                );
+                assert.deepEqual(
+                  mirror.requests.filter((url) => url.includes(hostOf(CHINA))),
+                  [],
+                );
+              }),
+          ),
+      );
+    }
+
+    void test(
+      `${run.label}: a system in Japan still measures mirrors in China`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            catalog({
+              [hostOf(CHINA)]: QUICK,
+              [hostOf(FIXED)]: { answer: 300, index: 1500 },
+            }),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --country JP --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              assert.match(
+                result.stdout,
+                new RegExp(
+                  `^Done: applied the configuration for ${CHINA.id}\\.$`,
                   "m",
                 ),
               );

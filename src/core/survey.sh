@@ -120,6 +120,18 @@ survey_filter() {
   _MC_SURVEY_IDS=(${kept[@]+"${kept[@]}"})
 }
 
+# survey_without_china: for a user in Taiwan, drops the chosen mirrors in China,
+# which download slowly from there however low their latency is.
+survey_without_china() {
+  local id
+  local -a kept=()
+  [[ $_MC_COUNTRY == TW ]] || return 0
+  for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
+    [[ ${_MC_MIRROR_COUNTRY[$id]} == CN ]] || kept+=("$id")
+  done
+  _MC_SURVEY_IDS=(${kept[@]+"${kept[@]}"})
+}
+
 # survey_check PROGRESS: asks every chosen mirror for the release file of this
 # system; PROGRESS is as for latency_measure.
 survey_check() {

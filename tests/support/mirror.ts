@@ -42,6 +42,12 @@ export const OTHER_MIRROR = "nchc";
  */
 export const TAIWAN_MIRROR = "twds";
 
+/**
+ * Id of a mirror in China, for the tests of what `--mirror auto` leaves out for a
+ * system in Taiwan. It carries every tree that the tests of Debian need.
+ */
+export const CHINA_MIRROR = "aliyun";
+
 const CATALOG = await readMirrors();
 
 /** Returns the mirror of the catalog with the given id. */
@@ -70,6 +76,9 @@ export const FIXED = catalogMirror(FIXED_MIRROR);
 
 /** The mirror that {@link TAIWAN_MIRROR} names. */
 export const TAIWAN = catalogMirror(TAIWAN_MIRROR);
+
+/** The mirror that {@link CHINA_MIRROR} names. */
+export const CHINA = catalogMirror(CHINA_MIRROR);
 
 /** Returns the host name that a mirror is reached at. */
 export function hostOf(mirror: Mirror): string {
