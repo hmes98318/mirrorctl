@@ -145,7 +145,7 @@ latency_probe_all() {
 # and nobody reads what they find.
 latency_measure() {
   local progress=$1 key state value done_count=0 online=0 started=$SECONDS
-  local status directory results pid
+  local first rest status directory results pid
   local -a queue=()
   shift
   [[ -n $_MC_LATENCY_TOOL ]] || latency_init
@@ -163,9 +163,17 @@ latency_measure() {
   exec {results}<"$directory/results"
   rm -rf "$directory"
   while :; do
+    # Only the wait for the next result has a time limit. A read that times out
+    # in the middle of a line loses what it has read, and the rest of the line
+    # would then count as a result of its own, with a wrong key or none. A probe
+    # writes its line in one piece, so once the first byte is here the rest is
+    # too, and the end of the line is read without a limit.
     status=0
-    read -r -t 0.1 -u "$results" key state value || status=$?
-    if ((status == 0)); then
+    first=''
+    IFS= read -r -n 1 -t 0.1 -u "$results" first || status=$?
+    if [[ -n $first ]]; then
+      IFS= read -r -u "$results" rest || true # no newline when the pipe was closed
+      read -r key state value <<<"$first$rest"
       _MC_LATENCY[$key]="$state $value"
       done_count=$((done_count + 1))
       [[ $state != online ]] || online=$((online + 1))
