@@ -1,12 +1,19 @@
 {
   "name": "mirrorctl",
-  "version": "0.1.0",
+  "version": "0.0.0",
   "private": true,
-  "type": "module",
-  "license": "MIT",
-  "engines": {
-    "node": ">=24"
+  "description": "A Linux mirror switcher for moving package repositories between official sources and mirrors.",
+  "homepage": "https://github.com/hmes98318/mirrorctl#readme",
+  "bugs": {
+    "url": "https://github.com/hmes98318/mirrorctl/issues"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hmes98318/mirrorctl.git"
+  },
+  "license": "MIT",
+  "author": "hmes98318",
+  "type": "module",
   "scripts": {
     "build": "node scripts/build.ts",
     "release": "node scripts/release.ts",
@@ -28,5 +35,8 @@
     "prettier": "^3.10.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }
