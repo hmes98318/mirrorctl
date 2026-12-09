@@ -1,6 +1,6 @@
 {
   "name": "mirrorctl",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "description": "A Linux mirror switcher for moving package repositories between official sources and mirrors.",
   "homepage": "https://github.com/hmes98318/mirrorctl#readme",
