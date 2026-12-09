@@ -41,4 +41,5 @@ Test mirrorctl only through the command line of the built script, run inside con
 - Run containers with `--rm` and mount the built script and fixtures read-only. Never remove containers, images, or volumes that the tests did not create, and never prune.
 - Verify Bash 4.2 support on `centos:7`; the `bash:4.2` image does not reproduce its behavior.
 - Cover both `amd64` and `arm64` where an image exists.
+- The test tooling must work with the Docker of the GitHub-hosted runners, 28.0 with API 1.48, and not only with a current Docker Desktop: use no Docker option that needs a newer API. Reproduce the runners locally by setting `DOCKER_API_VERSION=1.48`, which makes the client refuse such an option as the runners do.
 - Report every supported version and architecture that was not tested.

@@ -157,19 +157,29 @@ export function testImage(entry: DistroCase, platform: Platform): string {
     : `${IMAGE_PREFIX}/${entry.id}:${platform.replace("linux/", "")}`;
 }
 
-/** Reports whether the image for a platform is already present locally. */
+/**
+ * Reports whether the image for a platform is already present locally.
+ *
+ * A Docker older than API 1.49, such as the 28.0 on the GitHub-hosted runners,
+ * refuses to inspect a platform. Its image store keeps one platform for each
+ * image, so the platform that the image reports for itself is the one to compare.
+ */
 export async function hasImage(
   image: string,
   platform: Platform,
 ): Promise<boolean> {
-  const result = await capture(
-    "docker",
-    ["image", "inspect", "--platform", platform, "--format", "{{.Os}}", image],
-    { timeoutMs: 60_000 },
-  );
-  // The containerd image store also finds a platform whose content was never
-  // downloaded, without any of its details.
-  return result.code === 0 && result.stdout.trim() !== "";
+  const inspect = (...options: string[]) =>
+    capture("docker", ["image", "inspect", ...options, image], {
+      timeoutMs: 60_000,
+    });
+  const result = await inspect("--platform", platform, "--format", "{{.Os}}");
+  if (result.code === 0) {
+    // The containerd image store also finds a platform whose content was never
+    // downloaded, without any of its details.
+    return result.stdout.trim() !== "";
+  }
+  const own = await inspect("--format", "{{.Os}}/{{.Architecture}}");
+  return own.code === 0 && own.stdout.trim() === platform;
 }
 
 /** Options of {@link runsFor}. */
