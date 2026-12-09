@@ -5,11 +5,12 @@
  *   npm run test-images -- [options]
  *   node scripts/test-images.ts [options]
  *
- * The official images that already have what mirrorctl needs are pulled when
- * they are missing. For the others (Debian, Ubuntu, Alpine, Arch Linux) an image
- * named `mirrorctl-test/<release>:<architecture>` is built from the Dockerfile
- * under `tests/images/`, which adds the software that the official image lacks.
- * Building again reuses the cache, so it is quick when nothing changed.
+ * The official image of every release is pulled when it is missing. For the
+ * releases whose official image lacks software that mirrorctl needs (Debian,
+ * Ubuntu, Alpine, Arch Linux) an image named
+ * `mirrorctl-test/<release>:<architecture>` is built from it with the Dockerfile
+ * under `tests/images/`, which adds that software. Building again reuses the
+ * cache, so it is quick when nothing changed.
  *
  * Options:
  *   --distro <name>      Only releases of this distribution, e.g. debian (repeatable).

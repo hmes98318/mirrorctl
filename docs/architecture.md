@@ -763,14 +763,14 @@ flowchart TD
   | `apk.Dockerfile`    | Alpine         | `bash`                                                                                                    |
   | `pacman.Dockerfile` | Arch           | 關閉 pacman 的系統呼叫過濾（模擬環境下無法運作）                                                          |
 
-- 衍生映像同時有 `curl` 與 `wget`，測試需要較少時在自己的容器內移除（例如移除 `curl`，才會用到 GNU `wget`）。缺少工具的行為由環境檢查的測試涵蓋，這些測試從官方映像啟動，並讓 `PATH` 只含必要的指令。
+- 衍生映像同時有 `curl` 與 `wget`，測試需要較少時在自己的容器內移除（例如移除 `curl`，才會用到 GNU `wget`）。缺少工具的行為由環境檢查的測試涵蓋，這些測試從官方映像啟動，並讓 `PATH` 只含必要的指令。因此每個版本都需要官方映像，有衍生映像的版本再加上衍生映像；準備映像與 `--require-images` 都以這兩者為準，否則這些測試會在 CI 上被靜默略過。
 - 互動介面透過虛擬終端機（`script`）送按鍵、讀畫面文字，只驗證功能（顯示的內容、按鍵的反應、離開後終端機的狀態），不測排版、色彩、截斷與畫面大小。虛擬終端機要先設成一般終端機的模式（`stty icrnl isig`），因為 CentOS 7 的 `script` 預設關閉兩者，`Enter` 與 `Ctrl-C` 會失效。介面不接受參數而假鏡像站只提供 HTTP，故障測試因此執行一份把鏡像清單改成 `http://` 的腳本副本，國家以 `TZ` 指定。
 - 樣本測試以假的 `curl` 提供固定的狀態與延遲；真實 `curl`、`wget` 的行為把假鏡像站當成 HTTP proxy 來驗證。
 - Bash 4.2 的相容性在 `centos:7` 驗證（`bash:4.2` 映像不能代表它）。
 - 預設來源與檔案清單因架構而異（例如 Ubuntu 在 arm64 用 `ubuntu-ports`），所以兩種架構都要跑。CI 的 amd64 涵蓋全部發行版，arm64 只涵蓋 Debian 與 Rocky Linux，其餘發行版的 arm64 用 `--platform linux/arm64` 另外驗證。
 - 靜態檢查：ShellCheck、shfmt、建置產物的 `bash -n`。
 
-GitHub Actions（[`ci.yml`](../.github/workflows/ci.yml)）在推送與 PR 時先做靜態檢查並建置，再以同一份建置產物依發行版跑容器測試：amd64 的 runner 涵蓋全部發行版，arm64 的 runner 只跑 Debian 與 Rocky Linux（Arch 只有 amd64）。任何映像拉不到就讓工作失敗（`npm test -- --require-images`），避免版本被略過卻顯示通過。CI 只在推送、Pull Request 或手動執行時跑，不定期執行。推送版本標籤時，靜態檢查工作另外確認標籤與版本號相同，全部測試通過後再[發佈 Release](#31-版本管理)。
+GitHub Actions（[`ci.yml`](../.github/workflows/ci.yml)）在推送與 PR 時先做靜態檢查並建置，再以同一份建置產物依發行版跑容器測試：amd64 的 runner 涵蓋全部發行版，arm64 的 runner 只跑 Debian 與 Rocky Linux（Arch 只有 amd64）。任何映像拉不到就讓工作失敗（`npm test -- --require-images`），避免測試被略過卻顯示通過。CI 只在推送、Pull Request 或手動執行時跑，不定期執行。推送版本標籤時，靜態檢查工作另外確認標籤與版本號相同，全部測試通過後再[發佈 Release](#31-版本管理)。
 
 ## 16. 已知限制
 

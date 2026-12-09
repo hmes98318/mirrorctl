@@ -113,16 +113,35 @@ async function forEachImage(
   }
 }
 
+/**
+ * Returns the images of a release that are not present. A release needs its
+ * official image, because the tests of what mirrorctl does without the software
+ * of the test image start from it, and the test image when it has one.
+ */
+async function missingImages(
+  entry: DistroCase,
+  platform: Platform,
+): Promise<string[]> {
+  const missing: string[] = [];
+  for (const image of new Set([entry.base, testImage(entry, platform)])) {
+    if (!(await hasImage(image, platform))) {
+      missing.push(image);
+    }
+  }
+  return missing;
+}
+
 /** Shows the images of the selection and whether they are present. */
 export async function listImages(selection: Selection): Promise<void> {
   await forEachImage(selection, async (entry, platform) => {
     const image = testImage(entry, platform);
     const origin = image === entry.base ? "" : ` ${dim(`from ${entry.base}`)}`;
     const line = `${entry.id.padEnd(22)} ${platform.padEnd(12)} ${dim(image)}${origin}`;
-    if (await hasImage(image, platform)) {
+    const missing = await missingImages(entry, platform);
+    if (missing.length === 0) {
       success(line);
     } else {
-      warn(`${line} (missing)`);
+      warn(`${line} (missing: ${missing.join(", ")})`);
     }
   });
 }
@@ -181,24 +200,33 @@ async function buildImage(
 }
 
 /**
- * Makes the images of the selection present: pulls the official images that
- * are missing, and builds the derived images that are missing. A release whose
- * image cannot be made is reported, and its tests will be skipped.
+ * Makes the images of the selection present: pulls the official image of each
+ * release when it is missing, then builds the image derived from it when that
+ * is missing. A release whose image cannot be made is reported, and its tests
+ * will be skipped.
  */
 export async function prepareImages(
   selection: Selection,
   options: PrepareOptions,
 ): Promise<void> {
   await forEachImage(selection, async (entry, platform) => {
-    const image = testImage(entry, platform);
-    const derived = entry.recipe !== undefined;
-    if (!(derived && options.rebuild) && (await hasImage(image, platform))) {
+    if (
+      !(await hasImage(entry.base, platform)) &&
+      !(await pullImage(entry, platform))
+    ) {
+      warn(
+        `Could not make ${entry.base} for ${platform}; its tests will be skipped`,
+      );
       return;
     }
-    const made = derived
-      ? await buildImage(entry, platform, options.noCache)
-      : await pullImage(entry, platform);
-    if (!made) {
+    if (entry.recipe === undefined) {
+      return;
+    }
+    const image = testImage(entry, platform);
+    if (
+      (options.rebuild || !(await hasImage(image, platform))) &&
+      !(await buildImage(entry, platform, options.noCache))
+    ) {
       warn(
         `Could not make ${image} for ${platform}; its tests will be skipped`,
       );
@@ -206,12 +234,11 @@ export async function prepareImages(
   });
 }
 
-/** Fails when an image is missing, so that no release is skipped unnoticed. */
+/** Fails when an image is missing, so that no test is skipped unnoticed. */
 export async function requireImages(selection: Selection): Promise<void> {
   const missing: string[] = [];
   await forEachImage(selection, async (entry, platform) => {
-    const image = testImage(entry, platform);
-    if (!(await hasImage(image, platform))) {
+    for (const image of await missingImages(entry, platform)) {
       missing.push(`${image} (${platform})`);
     }
   });
