@@ -37,6 +37,13 @@ export const FIXED_MIRROR = "twds";
 export const OTHER_MIRROR = "nchc";
 
 /**
+ * Id of a mirror in Taiwan that carries Alpine, other than
+ * {@link FIXED_MIRROR}, for the tests of `--mirror auto` on Alpine that need a
+ * second mirror near the system. {@link OTHER_MIRROR} carries none.
+ */
+export const OTHER_ALPINE_MIRROR = "nycu";
+
+/**
  * Id of a mirror in Taiwan, for the tests that list mirrors for a system in the
  * time zone of Taipei, and need a mirror that the list shows for it.
  */

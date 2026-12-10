@@ -18,6 +18,10 @@ backup_root() {
 }
 
 # Takes the lock that keeps two runs from changing the system at the same time.
+# Descriptor 9 holds it, and every process that starts while it is open inherits
+# it, so the lock lasts until the last of them ends. What can outlive the run, a
+# download with a time limit or a probe that the run no longer waits for, closes
+# the descriptor (9>&-), or the next run is refused although none is running.
 backup_lock() {
   local root
   root=$(backup_root)

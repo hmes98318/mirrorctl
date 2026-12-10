@@ -177,8 +177,9 @@ latency_measure() {
   mkfifo "$directory/results" || return 1
 
   # The requests run in the background, so that they can be stopped before they
-  # have all been sent.
-  latency_probe_all "${queue[@]}" >"$directory/results" 2>/dev/null &
+  # have all been sent. Those that are still out when this returns must not hold
+  # the lock of the run (see backup_lock), so they start without it.
+  latency_probe_all "${queue[@]}" >"$directory/results" 2>/dev/null 9>&- &
   pid=$!
   exec {results}<"$directory/results"
   rm -rf "$directory"

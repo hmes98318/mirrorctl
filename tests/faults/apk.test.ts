@@ -15,12 +15,29 @@ import {
 } from "../support/fake-mirror.ts";
 import type { Handler } from "../support/fake-mirror.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
-import { assertExit, mirrorctl, snapshot } from "../support/mirrorctl.ts";
+import {
+  catalogMirror,
+  FIXED,
+  hostOf,
+  OTHER_ALPINE_MIRROR,
+} from "../support/mirror.ts";
+import {
+  assertExit,
+  mirrorctl,
+  plainMirrorctl,
+  snapshot,
+} from "../support/mirrorctl.ts";
 
 // The newest release, and an ended one whose official indexes no longer change.
 const releases = await runsFor("alpine", ["alpine-3.20", "alpine-3.24"]);
 
 const REPOSITORIES = "/etc/apk/repositories";
+
+/**
+ * How long the slow mirror of a race takes to answer. A probe gives up after 5
+ * seconds, so it is still out when the choice, made after 2 seconds, is over.
+ */
+const SLOW_MS = 30_000;
 
 /**
  * Answers every index with the start of an archive signed at the given time,
@@ -41,6 +58,29 @@ function index(timestamp: number): Handler {
     }
 
     response.writeHead(200).end(request.method === "HEAD" ? "" : archive);
+  };
+}
+
+/**
+ * Stands in for every mirror of the list, as a proxy. The `quick` host answers
+ * with {@link index} at once and the `slow` host after `delay` milliseconds, by
+ * which time `--mirror auto` has made its choice; every other host is down.
+ */
+function race(quick: string, slow: string, delay: number): Handler {
+  const answer = index(Math.floor(Date.now() / 1000));
+
+  return (request, response) => {
+    const { hostname } = new URL(request.url ?? "", "http://unknown.invalid");
+
+    if (hostname === quick) {
+      answer(request, response);
+    } else if (hostname === slow) {
+      setTimeout(() => {
+        answer(request, response);
+      }, delay).unref();
+    } else {
+      response.writeHead(503).end();
+    }
   };
 }
 
@@ -170,6 +210,64 @@ void describe("apk failures", { concurrency: concurrency() }, () => {
             assert.match(applied.stderr, /rolled back/);
             assert.equal(await snapshot(container, REPOSITORIES), original);
           }),
+        ),
+    );
+
+    void test(
+      `${run.label}: the next run is not refused while processes of the last one are still around`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(index(Math.floor(Date.now() / 1000)), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptUpdate(container, 0);
+
+            assertExit(
+              await mirrorctl(
+                container,
+                `apply --mirror ${mirror.url}/alpine --yes`,
+              ),
+              0,
+            );
+
+            const restored = await mirrorctl(container, "restore --yes");
+
+            assertExit(restored, 0);
+            assert.match(restored.stdout, /Restored the files saved in 0001-/);
+          }),
+        ),
+    );
+
+    void test(
+      `${run.label}: the next run is not refused while the choice of a mirror still has requests out`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          race(
+            hostOf(FIXED),
+            hostOf(catalogMirror(OTHER_ALPINE_MIRROR)),
+            SLOW_MS,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptUpdate(container, 0);
+
+              const applied = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(applied, 0);
+              assert.match(applied.stdout, /Done: applied/);
+              const restored = await mirrorctl(container, "restore --yes");
+
+              assertExit(restored, 0);
+              assert.match(
+                restored.stdout,
+                /Restored the files saved in 0001-/,
+              );
+            }),
         ),
     );
 

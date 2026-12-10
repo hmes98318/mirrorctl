@@ -44,6 +44,14 @@ net_explain() {
 # own limits, 120 and 10. --mirror auto sets it for the downloads that it races.
 _MC_PROBE_LIMIT=''
 
+# net_limited SECONDS COMMAND...: runs a command with a time limit, without the
+# lock of the run (see backup_lock). BusyBox timeout leaves a process behind
+# until the limit is up, even when the command has long ended, and a process that
+# still holds the lock when the run is over makes the next run refuse to start.
+net_limited() {
+  timeout "$@"
+} 9>&-
+
 # net_fetch URL FILE: downloads URL into FILE. On failure, sets _MC_NET_ERROR.
 net_fetch() {
   local url=$1 file=$2 status=0
@@ -54,7 +62,7 @@ net_fetch() {
         -o "$file" "$url" >"$file.log" 2>&1 || status=$?
       ;;
     wget)
-      timeout "${_MC_PROBE_LIMIT:-120}" wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" \
+      net_limited "${_MC_PROBE_LIMIT:-120}" wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" \
         >"$file.log" 2>&1 || status=$?
       ;;
     *) return 1 ;;
@@ -109,7 +117,7 @@ net_speed() {
       ;;
     wget)
       start=$(net_clock)
-      timeout "${_MC_PROBE_LIMIT:-10}" wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" \
+      net_limited "${_MC_PROBE_LIMIT:-10}" wget -U "$_MC_NET_AGENT" -T 10 -O "$file" "$url" \
         >"$file.log" 2>&1 || status=$?
       milliseconds=$((($(net_clock) - start) / 1000))
 
