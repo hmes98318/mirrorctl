@@ -32,6 +32,7 @@ async function cases(
   setup?: string,
 ): Promise<Case[]> {
   const runs = await runsFor(distro, [id]);
+
   return runs.map((run) => ({
     run: setup === undefined ? run : { ...run, setup },
     ...rest,
@@ -65,6 +66,7 @@ void describe("downloads", { concurrency: concurrency() }, () => {
       () => {
         const agents: string[] = [];
         const answer = repository(() => new Date());
+
         return withFakeMirror(
           (request, response) => {
             agents.push(request.headers["user-agent"] ?? "");

@@ -42,9 +42,11 @@ async function download(file: string, timeoutMs: number): Promise<string> {
   const response = await fetch(SOURCE + file, {
     signal: AbortSignal.timeout(timeoutMs),
   });
+
   if (!response.ok) {
     throw new Error(`Cannot download ${file}: HTTP ${String(response.status)}`);
   }
+
   return response.text();
 }
 
@@ -88,12 +90,15 @@ function zoneCountries(table: string, backward: string): Map<string, string> {
   // "Link TARGET NAME #= FORMER": where a name once pointed elsewhere, the
   // former target is the one in the same country.
   const link = /^Link\s+(\S+)\s+(\S+)(?:\s+#=\s+(\S+))?/gm;
+
   for (const [, target, name, former] of backward.matchAll(link)) {
     const country = zones.get(former ?? "") ?? zones.get(target ?? "");
+
     if (name !== undefined && country !== undefined && !zones.has(name)) {
       zones.set(name, country);
     }
   }
+
   return zones;
 }
 
@@ -105,6 +110,7 @@ function render(
     ...[...countries].map(([code, name]) => `country ${code} ${name}`).sort(),
     ...[...zones].map(([zone, code]) => `zone ${zone} ${code}`).sort(),
   ];
+
   return `${HEADER}${lines.join("\n")}\n`;
 }
 
@@ -116,11 +122,15 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h", default: false },
     },
   });
+
   if (values.help) {
     process.stdout.write(HELP);
+
     return;
   }
+
   const timeoutMs = Number(values.timeout) * 1000;
+
   if (!(timeoutMs > 0)) {
     throw new Error("--timeout needs a positive number of seconds");
   }
@@ -133,12 +143,14 @@ async function main(): Promise<void> {
   ]);
   const countries = countryNames(countryTable);
   const zones = zoneCountries(zoneTable, backward);
+
   if (countries.size < MINIMUM_COUNTRIES || zones.size < MINIMUM_ZONES) {
     throw new Error(
       `Only ${String(countries.size)} countries and ${String(zones.size)} ` +
         "zones; the format of the database may have changed",
     );
   }
+
   success(
     `${String(countries.size)} countries, ${String(zones.size)} time zones`,
   );
@@ -146,6 +158,7 @@ async function main(): Promise<void> {
   const file = path.join(REPOSITORY_ROOT, "data", "time-zones.conf");
   const current = await readFile(file, "utf8").catch(() => "");
   const next = render(countries, zones);
+
   if (next === current) {
     success("data/time-zones.conf is up to date");
   } else if (values["dry-run"]) {

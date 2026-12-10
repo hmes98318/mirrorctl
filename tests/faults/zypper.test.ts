@@ -66,8 +66,10 @@ esac
 const damaged: Handler = (request, response) => {
   if (request.url?.endsWith("/repodata/repomd.xml") !== true) {
     notFound(request, response);
+
     return;
   }
+
   response
     .writeHead(200)
     .end(request.method === "HEAD" ? "" : "not metadata\n");
@@ -76,6 +78,7 @@ const damaged: Handler = (request, response) => {
 /** A current mirror that carries no debug packages. */
 function withoutDebug(timestamp: number): Handler {
   const current = metadata(timestamp);
+
   return (request, response) => {
     if (request.url?.includes("/debug/") === true) {
       notFound(request, response);
@@ -231,6 +234,7 @@ void describe("zypper failures", { concurrency: concurrency() }, () => {
               applied.stdout,
             );
             const status = await mirrorctl(container, "status");
+
             assert.match(
               status.stdout,
               /official +enabled +\S*debug\S* +http:\/\/(download|cdn)\.opensuse\.org\//,

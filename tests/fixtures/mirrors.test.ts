@@ -35,12 +35,14 @@ async function rootInZone(
     `cp -r /roots/${fixture} /tmp/root && mkdir -p /tmp/root/etc && ` +
       `ln -sfn /usr/share/zoneinfo/${zone} /tmp/root/etc/localtime`,
   );
+
   return "--root /tmp/root";
 }
 
 /** Returns the headings and mirror ids of a listing, in their order. */
 function rows(listing: string): string[] {
   const table = listing.slice(listing.indexOf("\nMIRROR "));
+
   return table
     .split("\n")
     .slice(2)
@@ -66,6 +68,7 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
             /Taiwan, from the time zone Asia\/Taipei/,
           );
           const shown = rows(result.stdout);
+
           assert.equal(shown[0], "Taiwan");
           assert.ok(shown.indexOf(TAIWAN.id) < shown.indexOf("East Asia"));
           assert.ok(shown.indexOf("East Asia") < shown.indexOf("riken"));
@@ -110,6 +113,7 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
 
           assertExit(result, 0);
           const shown = rows(result.stdout);
+
           assert.ok(shown.indexOf(TAIWAN.id) < shown.indexOf("Worldwide"));
           assert.ok(shown.indexOf("Worldwide") < shown.indexOf("cloudflare"));
           assert.ok(shown.indexOf("cloudflare") < shown.indexOf("East Asia"));
@@ -152,6 +156,7 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
 
           assertExit(result, 0);
           const shown = rows(result.stdout);
+
           assert.equal(shown[0], "Japan");
           assert.ok(shown.indexOf("riken") < shown.indexOf("East Asia"));
           assert.ok(shown.indexOf("East Asia") < shown.indexOf(TAIWAN.id));
@@ -170,6 +175,7 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
 
           assertExit(result, 0);
           const shown = rows(result.stdout);
+
           assert.ok(shown.indexOf("riken") < shown.indexOf("Other regions"));
           assert.ok(shown.indexOf("Other regions") < shown.indexOf("kernel"));
         }),
@@ -224,6 +230,7 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
 
           assertExit(result, 0);
           const shown = rows(result.stdout);
+
           assert.equal(shown[1], "nchc");
           assert.equal(shown[2], TAIWAN.id);
           assert.match(result.stdout, /^ {2}nchc +TW +5 ms +20 Gbps +https/m);

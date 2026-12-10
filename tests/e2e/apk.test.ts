@@ -35,6 +35,7 @@ const HONG_KONG = "xtom-hk";
 /** The lines that apk acts on. */
 async function repositories(container: Container): Promise<string[]> {
   const text = await container.readFile("/etc/apk/repositories");
+
   return text
     .split("\n")
     .filter((line) => line !== "" && !line.startsWith("#"));
@@ -57,6 +58,7 @@ void describe("apk on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           const chosen = chosenMirror(applied);
           const after = await repositories(container);
+
           assert.equal(after.length, before.length);
           assert.deepEqual(
             after.filter((line) => !line.startsWith(alpineOf(chosen.id))),
@@ -64,11 +66,13 @@ void describe("apk on a mirror", { concurrency: concurrency() }, () => {
           );
           await container.mustSh("apk add tree && tree --version");
           const source = await container.mustSh("apk policy tree");
+
           assert.match(source, new RegExp(literal(alpineOf(chosen.id))));
           const again = await mirrorctl(
             container,
             `apply --mirror ${chosen.id} --yes`,
           );
+
           assertExit(again, 0);
           assert.match(again.stdout, /No changes needed/);
         }),
@@ -80,6 +84,7 @@ void describe("apk on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await repositories(container);
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,
@@ -102,6 +107,7 @@ void describe("apk on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await snapshot(container, "/etc/apk/repositories");
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,

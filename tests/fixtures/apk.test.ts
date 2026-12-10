@@ -114,6 +114,7 @@ v2 ${treeOf(FIXED, "alpine")}/v3.24 main community
 
           assertExit(result, 0);
           const planned = plannedContent(result.stdout, REPOSITORIES);
+
           assert.doesNotMatch(planned, /umu/);
           assert.match(
             planned,

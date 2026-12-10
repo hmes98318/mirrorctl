@@ -55,6 +55,7 @@ async function cases(
   setup?: string,
 ): Promise<Case[]> {
   const runs = await runsFor(distro, [id]);
+
   return runs.map((run) => ({
     run: setup === undefined ? run : { ...run, setup },
     ...rest,
@@ -85,11 +86,14 @@ const CASES: readonly Case[] = [
 /** A repository that is slow to send the index, and quick with all else. */
 function slowIndex(index: RegExp): Handler {
   const others = repository(() => new Date());
+
   return (request, response) => {
     if (!index.test(request.url ?? "")) {
       others(request, response);
+
       return;
     }
+
     setTimeout(() => {
       response.writeHead(200).end(Buffer.alloc(INDEX_BYTES));
     }, DELAY_MILLISECONDS);
@@ -105,10 +109,13 @@ function quickFor(hosts: RegExp, handler: Handler): Handler {
     // BusyBox wget cannot send HEAD, so it asks for the first byte.
     const check =
       request.method === "HEAD" || request.headers.range === "bytes=0-0";
+
     if (!check || hosts.test(request.url ?? "")) {
       handler(request, response);
+
       return;
     }
+
     setTimeout(() => {
       handler(request, response);
     }, SLOW_MILLISECONDS);
@@ -120,8 +127,10 @@ function refusingChecks(handler: Handler): Handler {
   return (request, response) => {
     if (request.method === "HEAD") {
       response.writeHead(503).end();
+
       return;
     }
+
     handler(request, response);
   };
 }
@@ -238,6 +247,7 @@ void describe("speed test timing", { concurrency: concurrency() }, () => {
                 "m",
               ).exec(result.stdout)?.[1],
             );
+
             assert.ok(
               speed > SLOWEST_ABOVE && speed <= FASTEST,
               `${TAIWAN.id} was measured at ${String(speed)} MB/s:\n${result.stdout}`,

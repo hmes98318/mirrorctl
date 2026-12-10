@@ -173,12 +173,15 @@ export async function hasImage(
       timeoutMs: 60_000,
     });
   const result = await inspect("--platform", platform, "--format", "{{.Os}}");
+
   if (result.code === 0) {
     // The containerd image store also finds a platform whose content was never
     // downloaded, without any of its details.
     return result.stdout.trim() !== "";
   }
+
   const own = await inspect("--format", "{{.Os}}/{{.Architecture}}");
+
   return own.code === 0 && own.stdout.trim() === platform;
 }
 
@@ -216,12 +219,14 @@ export async function runsFor(
       .filter((platform) => entry.platforms.includes(platform))
       .map((platform) => ({ ...entry, platform })),
   );
+
   return Promise.all(
     candidates.map(async (candidate) => {
       const image =
         options.bare === true
           ? candidate.base
           : testImage(candidate, candidate.platform);
+
       return {
         ...candidate,
         image,
@@ -237,5 +242,6 @@ export async function runsFor(
 /** Number of tests of one file that may use containers at the same time. */
 export function concurrency(): number {
   const value = Number(process.env.MC_TEST_CONCURRENCY ?? "4");
+
   return Number.isInteger(value) && value > 0 ? value : 4;
 }

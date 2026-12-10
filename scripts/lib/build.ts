@@ -43,6 +43,7 @@ const BODY_OPENING = `# All that follows is one command, so a cut-off download d
 
 async function readText(file: string): Promise<string> {
   const text = await readFile(file, "utf8");
+
   // Checkouts on Windows may carry CRLF endings, which Bash cannot run.
   return text.replaceAll("\r\n", "\n");
 }
@@ -52,6 +53,7 @@ async function listFiles(
   extension: string,
 ): Promise<string[]> {
   const entries = await readdir(directory, { withFileTypes: true });
+
   return entries
     .filter((entry) => entry.isFile() && entry.name.endsWith(extension))
     .map((entry) => path.join(directory, entry.name))
@@ -63,6 +65,7 @@ export async function readVersion(): Promise<string> {
   const manifest: unknown = JSON.parse(
     await readText(path.join(REPOSITORY_ROOT, "package.json")),
   );
+
   if (
     typeof manifest !== "object" ||
     manifest === null ||
@@ -72,6 +75,7 @@ export async function readVersion(): Promise<string> {
   ) {
     throw new Error('package.json has no valid "version" field');
   }
+
   return manifest.version;
 }
 
@@ -82,19 +86,24 @@ export async function readVersion(): Promise<string> {
 export function joinContinuations(text: string): string {
   const lines: string[] = [];
   let call = "";
+
   for (const line of text.split("\n")) {
     const part = call === "" ? line : line.trimStart();
+
     // A comment runs to the end of its line, whatever that ends with.
     if (!/^\s*#/.test(call + part) && part.endsWith("\\")) {
       call += `${part.slice(0, -1).trimEnd()} `;
       continue;
     }
+
     lines.push(call + part);
     call = "";
   }
+
   if (call !== "") {
     throw new Error(`A data file ends in a continued line: ${call}`);
   }
+
   return lines.join("\n");
 }
 
@@ -104,6 +113,7 @@ export function joinContinuations(text: string): string {
  */
 export async function readData(file: string): Promise<string> {
   const text = await readText(path.join(REPOSITORY_ROOT, "data", file));
+
   return joinContinuations(text.trimEnd());
 }
 
@@ -113,6 +123,7 @@ export async function listCatalogFiles(): Promise<string[]> {
     path.join(REPOSITORY_ROOT, "data", "mirrors"),
     ".conf",
   );
+
   return files.map((file) => path.join("mirrors", path.basename(file)));
 }
 
@@ -126,6 +137,7 @@ async function embedData(): Promise<string> {
     readData("regions.conf"),
     readData("time-zones.conf"),
   ]);
+
   return [
     "# Registers the mirror catalog and the regions (data/mirrors/ and",
     "# data/regions.conf).",
@@ -148,10 +160,13 @@ async function embedData(): Promise<string> {
 async function assemble(): Promise<string> {
   const sourceRoot = path.join(REPOSITORY_ROOT, "src");
   const header = await readText(path.join(sourceRoot, "header.sh"));
+
   if (!BODY_START.test(header)) {
     throw new Error('src/header.sh has no "set -Eeuo pipefail" line');
   }
+
   const parts = [header.replace(BODY_START, `${BODY_OPENING}$&`)];
+
   for (const directory of SOURCE_DIRECTORIES) {
     for (const file of await listFiles(
       path.join(sourceRoot, directory),
@@ -160,10 +175,13 @@ async function assemble(): Promise<string> {
       parts.push((await readText(file)).replace(SHELL_DIRECTIVE, ""));
     }
   }
+
   parts.push(await embedData());
   const main = await readText(path.join(sourceRoot, "main.sh"));
+
   parts.push(main.replace(SHELL_DIRECTIVE, ""), "}");
   const script = parts.map((part) => `${part.trimEnd()}\n`).join("\n");
+
   return script.replaceAll("@VERSION@", await readVersion());
 }
 
@@ -176,18 +194,22 @@ async function check(scriptPath: string): Promise<string[]> {
     ["shellcheck", ["--exclude=SC2329", scriptPath]],
   ];
   const skipped: string[] = [];
+
   for (const [command, args] of checks) {
     if (!(await isAvailable(command))) {
       skipped.push(command);
       continue;
     }
+
     const result = await capture(command, args);
+
     if (result.code !== 0) {
       throw new Error(
         `${command} rejected the built script:\n${result.stdout}${result.stderr}`,
       );
     }
   }
+
   return skipped;
 }
 
@@ -201,15 +223,20 @@ export async function build(
   outputDirectory: string = path.join(REPOSITORY_ROOT, "dist"),
 ): Promise<BuildResult> {
   const text = await assemble();
+
   await mkdir(outputDirectory, { recursive: true });
   const scriptPath = path.join(outputDirectory, "mirrorctl.sh");
   const draftPath = `${scriptPath}.draft`;
+
   await writeFile(draftPath, text);
   const skippedChecks = await check(draftPath);
+
   await chmod(draftPath, 0o755);
   await rename(draftPath, scriptPath);
   const sha256 = createHash("sha256").update(text).digest("hex");
   const checksumPath = `${scriptPath}.sha256`;
+
   await writeFile(checksumPath, `${sha256}  mirrorctl.sh\n`);
+
   return { scriptPath, checksumPath, sha256, skippedChecks };
 }

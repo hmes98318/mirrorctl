@@ -79,8 +79,10 @@ void describe("apt on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           const chosen = chosenMirror(applied);
           const address = new RegExp(literal(`${chosen.url}/`));
+
           assert.equal(await effectiveSources(container), before);
           const sources = await activeSources(container);
+
           assert.match(sources, address);
           assert.doesNotMatch(
             withoutSecurity(sources),
@@ -89,12 +91,14 @@ void describe("apt on a mirror", { concurrency: concurrency() }, () => {
           const installed = await container.mustSh(
             "apt-get update && apt-get install -y --no-install-recommends hello && hello",
           );
+
           assert.match(installed, address);
           assert.match(installed, /Hello, world!/);
           const again = await mirrorctl(
             container,
             `apply --mirror ${chosen.id} --yes`,
           );
+
           assertExit(again, 0);
           assert.match(again.stdout, /No changes needed/);
         }),
@@ -125,6 +129,7 @@ exit $status
 
           assertExit(applied, 0);
           const printed = await container.readFile("/root/apt.log");
+
           assert.match(
             printed,
             new RegExp(literal(`${chosenMirror(applied).url}/`)),
@@ -143,8 +148,10 @@ exit $status
             container,
             `apply --mirror ${LIVE_MIRROR} --yes`,
           );
+
           assertExit(first, 0);
           const chosen = chosenMirror(first);
+
           assertExit(
             await mirrorctl(container, "apply --mirror official --yes"),
             0,
@@ -153,6 +160,7 @@ exit $status
           const listed = await mirrorctl(container, "backups");
           const restored = await mirrorctl(container, "restore 0001 -y");
           const afterRestore = await snapshot(container, "/etc/apt");
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${chosen.id} --yes`),
             0,
@@ -179,6 +187,7 @@ exit $status
       () =>
         withContainer(run, async (container) => {
           const original = await snapshot(container, "/etc/apt");
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,
@@ -210,6 +219,7 @@ void describe("apt round trip", { concurrency: concurrency() }, () => {
         withContainer(run, async (container) => {
           const original = await snapshot(container, "/etc/apt");
           const before = await effectiveSources(container);
+
           // Plain HTTP needs no CA certificates, which the images lack.
           assertExit(
             await container.sh(
@@ -316,6 +326,7 @@ void describe(
               ),
             );
             const sources = await activeSources(container);
+
             assert.match(sources, named);
             assert.doesNotMatch(sources, unnamed);
             await container.mustSh(
@@ -373,8 +384,10 @@ void describe("apt on a terminal", { concurrency: concurrency() }, () => {
           const chosen = /(https:\/\/\S+) +id ([a-z0-9-]+), answered/.exec(
             lastFrame(session, /Choose a mirror/),
           );
+
           assert.ok(chosen, session.screen);
           const [, url = "", id = ""] = chosen;
+
           assert.match(
             session.screen,
             new RegExp(`Done: applied the configuration for ${id}\\b`),

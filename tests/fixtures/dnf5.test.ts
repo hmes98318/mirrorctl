@@ -31,6 +31,7 @@ void describe("dnf5 override file", { concurrency: concurrency() }, () => {
           assertExit(result, 0);
           assert.match(result.stdout, /^Package manager: dnf5$/m);
           const lines = result.stdout.split("\n");
+
           // The lines that the report must have, which are left once found.
           assert.deepEqual(
             [

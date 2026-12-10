@@ -64,6 +64,7 @@ void describe("zypper repository files", { concurrency: concurrency() }, () => {
           assertExit(result, 0);
           assert.match(result.stdout, /^Package manager: zypper$/m);
           const lines = result.stdout.split("\n");
+
           // The lines that the report must have, which are left once found.
           assert.deepEqual(
             [
@@ -209,6 +210,7 @@ keeppackages=0
             result.stdout,
             `${REPOS}/repo-oss.repo`,
           );
+
           assert.match(
             planned,
             /^baseurl=http:\/\/download\.opensuse\.org\/tumbleweed\/repo\/oss\/?$/m,

@@ -138,12 +138,14 @@ function repomdDate(start: Buffer): number {
   const times = [...start.toString().matchAll(/<timestamp>(\d+)/g)].map(
     (match) => Number(match[1]) * 1000,
   );
+
   return times.length > 0 ? Math.max(...times) : Number.NaN;
 }
 
 /** Returns the time of the last change that an Arch Linux tree states. */
 function lastUpdate(start: Buffer): number {
   const text = start.toString().trim();
+
   return /^\d+$/.test(text) ? Number(text) * 1000 : Number.NaN;
 }
 
@@ -155,6 +157,7 @@ function apkIndexDate(start: Buffer): number {
   try {
     // The start of a compressed file ends in the middle of a member.
     const tar = gunzipSync(start, { finishFlush: constants.Z_SYNC_FLUSH });
+
     return Number.parseInt(tar.toString("latin1", 136, 148), 8) * 1000;
   } catch {
     // Not compressed data, such as a web page that answers for any path.
@@ -292,26 +295,33 @@ async function ask(
   timeoutMs: number,
 ): Promise<Response | string> {
   let current = url;
+
   for (let redirects = 0; redirects <= REDIRECTS; redirects++) {
     const response = await fetch(current, {
       ...init,
       redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs),
     });
+
     if (response.ok) {
       return response;
     }
+
     // Nothing else is read, and an unread body would keep the connection busy.
     await response.body?.cancel();
     const location = response.headers.get("location");
+
     if (response.status < 300 || response.status >= 400 || location === null) {
       return `HTTP ${String(response.status)}`;
     }
+
     current = new URL(location, current).href;
+
     if (!current.startsWith("https://")) {
       return `redirects to plain HTTP (${new URL(current).host})`;
     }
   }
+
   return "redirects too often";
 }
 
@@ -323,6 +333,7 @@ async function twice<T>(
   request: () => Promise<T | string>,
 ): Promise<T | string> {
   let failure = "";
+
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       return await request();
@@ -330,6 +341,7 @@ async function twice<T>(
       failure = error instanceof Error ? error.message : String(error);
     }
   }
+
   return failure;
 }
 
@@ -339,6 +351,7 @@ async function unavailable(
   timeoutMs: number,
 ): Promise<string | undefined> {
   const answered = await twice(() => ask(url, { method: "HEAD" }, timeoutMs));
+
   return typeof answered === "string" ? answered : undefined;
 }
 
@@ -346,13 +359,16 @@ async function unavailable(
 async function startOf(response: Response): Promise<Buffer> {
   const chunks: Uint8Array[] = [];
   let size = 0;
+
   for await (const chunk of response.body ?? []) {
     chunks.push(chunk);
     size += chunk.length;
+
     if (size >= INDEX_START) {
       break;
     }
   }
+
   return Buffer.concat(chunks).subarray(0, INDEX_START);
 }
 
@@ -369,10 +385,13 @@ function publication(
   return twice(async () => {
     const headers = { range: `bytes=0-${String(INDEX_START - 1)}` };
     const answered = await ask(`${tree}/${index.file}`, { headers }, timeoutMs);
+
     if (typeof answered === "string") {
       return answered;
     }
+
     const time = index.published(await startOf(answered));
+
     return time > 0 ? time : "the index states no date";
   });
 }
@@ -388,10 +407,13 @@ async function stale(
   timeoutMs: number,
 ): Promise<string | undefined> {
   const time = await publication(tree, index, timeoutMs);
+
   if (typeof time === "string") {
     return time;
   }
+
   const days = (official - time) / DAY_MS;
+
   return days > STALE_AFTER_DAYS
     ? `${String(Math.floor(days))} days behind the official source`
     : undefined;
@@ -403,19 +425,25 @@ async function officialTimes(
   timeoutMs: number,
 ): Promise<Map<string, number>> {
   const times = new Map<string, number>();
+
   for (const key of keys) {
     const index = INDICES.get(key);
+
     if (index === undefined) {
       continue;
     }
+
     const time = await publication(index.official, index, timeoutMs);
+
     if (typeof time === "string") {
       throw new Error(
         `Cannot compare ${key}: ${time} ${index.official}/${index.file}`,
       );
     }
+
     times.set(key, time);
   }
+
   return times;
 }
 
@@ -436,9 +464,11 @@ function checksOf(
 ): Check[] {
   return selectedTrees(mirror, keys).flatMap(([key, directory]) => {
     const files = PROBES.get(key);
+
     if (files === undefined) {
       throw new Error(`Mirror ${mirror.id}: unknown tree key ${key}`);
     }
+
     const name = `${mirror.id} ${key}`;
     const tree = `${mirror.url}/${directory}`;
     const checks: Check[] = files.map((file) => ({
@@ -448,6 +478,7 @@ function checksOf(
     }));
     const index = INDICES.get(key);
     const time = official.get(key);
+
     if (index !== undefined && time !== undefined) {
       checks.push({
         name,
@@ -455,6 +486,7 @@ function checksOf(
         run: () => stale(tree, index, time, timeoutMs),
       });
     }
+
     return checks;
   });
 }
@@ -476,20 +508,27 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h", default: false },
     },
   });
+
   if (values.help) {
     process.stdout.write(HELP);
+
     return;
   }
+
   const timeoutMs = Number(values.timeout) * 1000;
+
   if (!(timeoutMs > 0)) {
     throw new Error(`--timeout needs a positive number of seconds`);
   }
+
   const mirrors = await readMirrors();
+
   for (const id of values.mirror ?? []) {
     if (!mirrors.some((mirror) => mirror.id === id)) {
       throw new Error(`Unknown mirror: ${id}`);
     }
   }
+
   for (const key of values.key ?? []) {
     if (!PROBES.has(key)) {
       throw new Error(
@@ -503,14 +542,17 @@ async function main(): Promise<void> {
       (values.mirror?.includes(mirror.id) ?? true) &&
       selectedTrees(mirror, values.key).length > 0,
   );
+
   if (selected.length === 0) {
     throw new Error("No selected mirror declares a selected tree");
   }
+
   const keys = new Set(
     selected.flatMap((mirror) =>
       selectedTrees(mirror, values.key).map(([key]) => key),
     ),
   );
+
   step("Reading the indices of the official sources");
   const official = await officialTimes(keys, timeoutMs);
   const queue = selected.map((mirror) =>
@@ -521,10 +563,12 @@ async function main(): Promise<void> {
   step(`Checking ${String(total)} files of ${String(queue.length)} mirrors`);
   let next = 0;
   let broken = 0;
+
   const worker = async (): Promise<void> => {
     for (let checks = queue[next++]; checks; checks = queue[next++]) {
       for (const check of checks) {
         const reason = await check.run();
+
         if (reason !== undefined) {
           broken++;
           fail(`${check.name}: ${reason} ${check.url}`);
@@ -532,13 +576,16 @@ async function main(): Promise<void> {
       }
     }
   };
+
   await Promise.all(Array.from({ length: PARALLEL }, worker));
 
   if (broken > 0) {
     fail(`${String(broken)} of ${String(total)} checks failed`);
     process.exitCode = 1;
+
     return;
   }
+
   success(
     `All files are available and up to date ${dim(`(${String(total)})`)}`,
   );

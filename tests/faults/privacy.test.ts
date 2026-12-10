@@ -19,9 +19,11 @@ const SECRET = "s3cret-token";
 /** Answers every Alpine index with the start of an archive signed now. */
 function apkIndex(): Handler {
   const header = Buffer.alloc(512);
+
   header.write(".SIGN.RSA.test");
   header.write(now().toString(8).padStart(11, "0"), 136);
   const archive = gzipSync(header);
+
   return (request, response) => {
     response.writeHead(200).end(request.method === "HEAD" ? "" : archive);
   };
@@ -39,6 +41,7 @@ async function watchTrial(
   isTrial: string,
 ): Promise<void> {
   const search = `grep -r -l -F ${SECRET} /tmp`;
+
   await container.writeFile(
     `/usr/local/bin/${command}`,
     `#!/bin/sh
@@ -130,6 +133,7 @@ autorefresh=0
 /** Answers every request with the current time, which suits a lastupdate file. */
 function arbitraryMirror(): Handler {
   const body = `${String(now())}\n`;
+
   return (request, response) => {
     response.writeHead(200).end(request.method === "HEAD" ? "" : body);
   };

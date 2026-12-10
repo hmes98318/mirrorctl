@@ -32,15 +32,20 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h", default: false },
     },
   });
+
   if (values.help) {
     process.stdout.write(HELP);
+
     return;
   }
+
   step("Building mirrorctl.sh");
   const result = await build(path.resolve(values.out));
+
   for (const tool of result.skippedChecks) {
     warn(`${tool} is not installed, so its check was skipped`);
   }
+
   success(`Built ${path.relative(process.cwd(), result.scriptPath)}`);
   process.stdout.write(`${dim(`sha256 ${result.sha256}`)}\n`);
 }

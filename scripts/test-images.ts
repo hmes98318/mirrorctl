@@ -55,16 +55,22 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h", default: false },
     },
   });
+
   if (values.help) {
     process.stdout.write(HELP);
+
     return;
   }
+
   process.chdir(REPOSITORY_ROOT);
   const selection = select(values);
+
   if (values.list) {
     await listImages(selection);
+
     return;
   }
+
   await prepareImages(selection, {
     rebuild: true,
     noCache: values["no-cache"],

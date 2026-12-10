@@ -258,6 +258,7 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9
             result.stdout,
             "/etc/yum.repos.d/rocky.repo",
           );
+
           assert.match(main, /^\[appstream\]\n[^[]*^enabled=1$/m);
           assert.match(main, /^\[crb\]\n[^[]*^enabled=0$/m);
           // Sections that are not official stay.
@@ -317,6 +318,7 @@ gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-Rocky-9
             result.stdout,
             "/etc/yum.repos.d/centos-addons.repo",
           );
+
           assert.ok(
             addons.includes(`[extras-common]
 name=CentOS Stream $releasever - Extras packages
@@ -349,6 +351,7 @@ countme=1
             result.stdout,
             "/etc/yum.repos.d/almalinux-baseos.repo",
           );
+
           assert.ok(
             baseos.startsWith(`# Managed by mirrorctl, mirror: ${FIXED.id}
 [baseos]

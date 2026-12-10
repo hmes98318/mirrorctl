@@ -82,9 +82,11 @@ async function start(spec: ContainerSpec): Promise<string> {
     ],
     { timeoutMs: DEFAULT_TIMEOUT_MS },
   );
+
   if (result.code !== 0) {
     throw new Error(`Cannot start ${spec.image}: ${result.stderr}`);
   }
+
   return result.stdout.trim();
 }
 
@@ -102,11 +104,13 @@ function wrap(id: string): Container {
         timeoutMs,
       },
     );
+
     if (result.timedOut) {
       throw new Error(
         `Timed out after ${String(timeoutMs)} ms: ${script}\n${result.stdout}${result.stderr}`,
       );
     }
+
     return result;
   }
 
@@ -115,11 +119,13 @@ function wrap(id: string): Container {
     options?: ExecOptions,
   ): Promise<string> {
     const result = await sh(script, options);
+
     if (result.code !== 0) {
       throw new Error(
         `Command failed (${String(result.code)}): ${script}\n${result.stdout}${result.stderr}`,
       );
     }
+
     return result.stdout;
   }
 
@@ -144,11 +150,14 @@ export async function withContainer(
   body: (container: Container) => Promise<void>,
 ): Promise<void> {
   const id = await start(spec);
+
   try {
     const container = wrap(id);
+
     if (spec.setup !== undefined) {
       await container.mustSh(spec.setup);
     }
+
     await body(container);
   } finally {
     await capture("docker", ["rm", "--force", id], {

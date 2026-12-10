@@ -43,6 +43,7 @@ async function enabledRepositories(
     [...output.matchAll(new RegExp(`^${key}\\s*:\\s*(\\S+)`, "gm"))].map(
       (match) => match[1] ?? "",
     );
+
   return {
     // yum appends the release and the architecture to an id.
     ids: values("Repo-id").map((id) => id.replace(/\/.*$/, "")),
@@ -73,6 +74,7 @@ void describe("dnf on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           const chosen = chosenMirror(applied);
           const after = await enabledRepositories(container, command);
+
           assert.deepEqual(after.ids.sort(), ids);
           assert.equal(after.addresses.length, ids.length);
           assert.deepEqual(
@@ -88,6 +90,7 @@ void describe("dnf on a mirror", { concurrency: concurrency() }, () => {
             container,
             `apply --mirror ${chosen.id} --yes`,
           );
+
           assertExit(again, 0);
           assert.match(again.stdout, /No changes needed/);
         }),
@@ -99,6 +102,7 @@ void describe("dnf on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await snapshot(container, "/etc/yum.repos.d");
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,
@@ -119,11 +123,13 @@ void describe("dnf on a mirror", { concurrency: concurrency() }, () => {
  */
 async function switchThereAndBack(container: Container): Promise<RepoSettings> {
   const original = await repoSettings(container);
+
   assertExit(
     await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
     0,
   );
   assertExit(await mirrorctl(container, "apply --mirror official --yes"), 0);
+
   return original;
 }
 
@@ -161,6 +167,7 @@ void describe("dnf switching back", { concurrency: concurrency() }, () => {
             container,
             packageManager(run),
           );
+
           assert.notEqual(after.ids.length, 0);
           assert.deepEqual(
             after.addresses.filter(

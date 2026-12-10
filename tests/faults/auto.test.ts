@@ -53,11 +53,13 @@ function mirrors(behavior: (host: string) => Behavior): Handler {
       "http://unknown.invalid",
     );
     const how = behavior(hostname);
+
     if (how === "is down") {
       response.writeHead(503).end();
     } else if (how === "lacks packages") {
       const download =
         request.method === "GET" && pathname.endsWith("/Packages.xz");
+
       if (pathname.endsWith("/InRelease") || download) {
         repository(() => new Date())(request, response);
       } else {
@@ -105,24 +107,31 @@ function timed(
       "http://unknown.invalid",
     );
     const host = hosts[hostname] ?? others;
+
     if (host === undefined || host === "down") {
       response.writeHead(503).end();
+
       return;
     }
+
     const index = pathname.endsWith("/Packages.xz");
+
     if (index && host.index === "stalls") {
       response.writeHead(200);
       response.write(Buffer.alloc(INDEX_BYTES / 3));
       setTimeout(() => {
         response.end();
       }, STALL_MS).unref();
+
       return;
     }
+
     const delay = index
       ? host.index === "stalls"
         ? 0
         : host.index
       : host.answer;
+
     setTimeout(() => {
       if (index) {
         response.writeHead(200).end(Buffer.alloc(INDEX_BYTES));
@@ -176,6 +185,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
             if (host === hostOf(OTHER)) {
               return "lacks packages";
             }
+
             return host === hostOf(FIXED) ? "works" : "is down";
           }),
           (mirror) =>
@@ -208,6 +218,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
               const sources = await container.readFile(
                 "/etc/apt/sources.list.d/debian.sources",
               );
+
               assert.match(
                 sources,
                 new RegExp(
@@ -313,6 +324,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
               const sources = await container.readFile(
                 "/etc/apt/sources.list.d/debian.sources",
               );
+
               assert.match(
                 sources,
                 new RegExp(
@@ -443,6 +455,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
 
             assertExit(result, 0);
             const measured = indexRequests(mirror);
+
             assert.ok(
               measured > 0 && measured < 12,
               `${String(measured)} mirrors were measured`,

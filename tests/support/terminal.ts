@@ -54,6 +54,7 @@ export function lastFrame(session: Session, pattern: RegExp): string {
   const frames = session.raw
     .split("\u001b[H")
     .map((frame) => stripVTControlCharacters(frame));
+
   return frames.filter((frame) => pattern.test(frame)).at(-1) ?? "";
 }
 
@@ -97,25 +98,31 @@ export function runOnTerminal(
         ),
       );
     };
+
     const waitFor = (step: Step | undefined): void => {
       clearTimeout(timer);
+
       if (step !== undefined) {
         timer = setTimeout(() => {
           fail(`Did not see ${String(step.see)}`);
         }, patience * 1000);
       }
     };
+
     // Set while the work of a step runs, which holds the session at that step.
     let working = false;
+
     const finish = (step: Step): void => {
       // Only output that follows the keys can answer them.
       seen = raw.length;
       next++;
       waitFor(steps[next]);
+
       if (step.type !== undefined) {
         child.stdin.write(step.type);
       }
     };
+
     const advance = (): void => {
       for (let step = steps[next]; step !== undefined; step = steps[next]) {
         if (
@@ -124,11 +131,14 @@ export function runOnTerminal(
         ) {
           return;
         }
+
         const { before } = step;
+
         if (before === undefined) {
           finish(step);
           continue;
         }
+
         working = true;
         clearTimeout(timer);
         before().then(
@@ -148,6 +158,7 @@ export function runOnTerminal(
       raw += chunk.toString("utf8");
       advance();
     };
+
     child.stdout.on("data", collect);
     child.stderr.on("data", collect);
     child.on("error", (error) => {
@@ -156,8 +167,10 @@ export function runOnTerminal(
     child.on("close", (code) => {
       if (next < steps.length) {
         fail(`The command ended before ${String(steps[next]?.see)} appeared`);
+
         return;
       }
+
       clearTimeout(timer);
       resolve({ code: code ?? -1, screen: stripVTControlCharacters(raw), raw });
     });

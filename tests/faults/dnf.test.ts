@@ -205,6 +205,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
               0,
             );
             const applied = await snapshot(container, "/etc/yum.repos.d");
+
             // The first file reaches its place, and nothing after it does.
             await failMoves(container, '[ "$n" -gt 1 ]');
 
@@ -221,6 +222,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
             );
             // The copy is not one of the backups that the commands work with.
             const listed = await mirrorctl(container, "backups");
+
             assert.doesNotMatch(listed.stdout, /rollback/);
             await container.mustSh(
               "sh /var/backups/mirrorctl/rollback-*/restore.sh",
@@ -246,6 +248,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
                 `"/etc/yum.repos.d/mirrör's base.repo"`,
             );
             const original = await snapshot(container, "/etc/yum.repos.d");
+
             assertExit(
               await mirrorctl(
                 container,
@@ -317,6 +320,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
         // that the distribution uses.
         const absent = run.id === "centos-7" ? "/centosplus/" : "/CRB/";
         const id = run.id === "centos-7" ? "centosplus" : "crb";
+
         const handler: Handler = (request, response) => {
           if (request.url?.includes(absent) === true) {
             notFound(request, response);
@@ -324,6 +328,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
             metadata(now())(request, response);
           }
         };
+
         return withFakeMirror(handler, (mirror) =>
           withContainer(run, async (container) => {
             await interceptMakecache(container, command, 0);
@@ -340,6 +345,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
               sections.find(([section]) =>
                 section.endsWith(`[${name}]`),
               )?.[1] ?? [];
+
             assert.doesNotMatch(
               settingsOf(id).join("\n"),
               /host\.docker\.internal/,
@@ -358,6 +364,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
       { skip: run.skip },
       () => {
         const id = run.id === "centos-7" ? "base-source" : "baseos-source";
+
         const handler: Handler = (request, response) => {
           if (/\/source\//i.test(request.url ?? "")) {
             notFound(request, response);
@@ -365,6 +372,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
             metadata(now())(request, response);
           }
         };
+
         return withFakeMirror(handler, (mirror) =>
           withContainer(run, async (container) => {
             await interceptMakecache(container, command, 0);
@@ -383,6 +391,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
               [...(await repoSettings(container))].find(([section]) =>
                 section.endsWith(`[${id}]`),
               )?.[1] ?? [];
+
             assert.ok(source.includes("enabled=1"));
             assert.doesNotMatch(source.join("\n"), /host\.docker\.internal/);
           }),

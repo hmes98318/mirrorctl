@@ -22,6 +22,7 @@ const MIRRORLIST = "/etc/pacman.d/mirrorlist";
 /** The addresses that pacman asks, for one repository. */
 async function servers(container: Container): Promise<string[]> {
   const output = await container.mustSh("pacman-conf --repo=core Server");
+
   return output.split("\n").filter((line) => line !== "");
 }
 
@@ -40,6 +41,7 @@ void describe("pacman on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           const chosen = chosenMirror(applied);
           const archlinux = treeOf(chosen, "archlinux");
+
           assert.deepEqual(await servers(container), [
             `${archlinux}/core/os/x86_64`,
             "https://geo.mirror.pkgbuild.com/core/os/x86_64",
@@ -56,6 +58,7 @@ void describe("pacman on a mirror", { concurrency: concurrency() }, () => {
             container,
             `apply --mirror ${chosen.id} --yes`,
           );
+
           assertExit(again, 0);
           assert.match(again.stdout, /No changes needed/);
         }),
@@ -91,6 +94,7 @@ void describe("pacman on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await snapshot(container, MIRRORLIST);
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,

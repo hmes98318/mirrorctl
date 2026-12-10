@@ -12,10 +12,12 @@ export function plannedContent(output: string, file: string): string {
   const header = lines.findIndex(
     (line) => line.startsWith(`--- ${file} (`) && line.endsWith(")"),
   );
+
   assert.notEqual(header, -1, `no change of ${file} in:\n${output}`);
   const body = lines.slice(header + 1);
   // Every line of a section carries a prefix, so an empty line ends it.
   const end = body.indexOf("");
+
   return body
     .slice(0, end)
     .filter((line) => !line.startsWith("-"))

@@ -68,6 +68,7 @@ void describe("apt source files", { concurrency: concurrency() }, () => {
             result.stdout,
             "/etc/apt/sources.list.d/ubuntu.sources",
           );
+
           assert.doesNotMatch(planned, /iij/);
           assert.match(
             planned,
@@ -570,6 +571,7 @@ Components: main
             result.stdout,
             "/etc/apt/sources.list",
           );
+
           assert.match(
             sources,
             /^deb http:\/\/mirror\.example\/ports jammy main restricted universe multiverse$/m,
@@ -616,6 +618,7 @@ Components: main
               result.stdout,
               "/etc/apt/sources.list",
             );
+
             assert.ok(
               sources.includes(
                 `deb ${security} bookworm-security main non-free-firmware\n`,

@@ -25,8 +25,10 @@ export async function fakeCurl(
 ): Promise<void> {
   const cases = Object.entries(replies).map(([host, reply]) => {
     const seconds = (reply.milliseconds / 1000).toFixed(6);
+
     return `  ${host}) answer ${String(reply.status)} ${seconds} ;;`;
   });
+
   await container.writeFile(
     "/usr/local/bin/curl",
     [

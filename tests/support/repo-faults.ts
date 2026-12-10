@@ -39,8 +39,10 @@ export function metadata(timestamp: number): Handler {
   return (request, response) => {
     if (request.url?.endsWith("/repodata/repomd.xml") !== true) {
       notFound(request, response);
+
       return;
     }
+
     response
       .writeHead(200)
       .end(

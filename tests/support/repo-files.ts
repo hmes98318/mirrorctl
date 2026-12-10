@@ -21,8 +21,10 @@ export async function repoSettings(
   const sections = new Map<string, string[]>();
   let file = "";
   let lines: string[] | undefined;
+
   for (const line of text.split("\n")) {
     const header = /^\[([^\]]+)\]\s*$/.exec(line);
+
     if (line.startsWith("== ")) {
       file = line.slice(3);
       lines = undefined;
@@ -35,11 +37,14 @@ export async function repoSettings(
       lines?.push(line.replace(/\s*=\s*/, "=").trimEnd());
     }
   }
+
   for (const settings of sections.values()) {
     if (!settings.some((setting) => setting.startsWith("enabled="))) {
       settings.push("enabled=1");
     }
+
     settings.sort();
   }
+
   return sections;
 }

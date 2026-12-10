@@ -38,16 +38,20 @@ async function enabledRepositories(
 ): Promise<Map<string, string>> {
   const output = await container.mustSh("zypper --non-interactive -x repos");
   const repositories = new Map<string, string>();
+
   for (const match of output.matchAll(
     /<repo ([^>]*)>\s*<url>([^<]*)<\/url>/g,
   )) {
     const attributes = match[1] ?? "";
     const alias = /alias="([^"]*)"/.exec(attributes)?.[1];
+
     if (alias !== undefined && attributes.includes('enabled="1"')) {
       repositories.set(alias, match[2] ?? "");
     }
   }
+
   assert.notEqual(repositories.size, 0, output);
+
   return repositories;
 }
 
@@ -75,6 +79,7 @@ void describe("zypper on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           const chosen = chosenMirror(applied);
           const after = await enabledRepositories(container);
+
           assert.deepEqual(
             [...after.keys()]
               .map((alias) => alias.replace(/^mirrorctl-/, ""))
@@ -101,6 +106,7 @@ void describe("zypper on a mirror", { concurrency: concurrency() }, () => {
             container,
             `apply --mirror ${chosen.id} --yes`,
           );
+
           assertExit(again, 0);
           assert.match(again.stdout, /No changes needed/);
         }),
@@ -112,6 +118,7 @@ void describe("zypper on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await enabledRepositories(container);
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,
@@ -134,6 +141,7 @@ void describe("zypper on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await snapshot(container, REPOS);
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,
@@ -167,6 +175,7 @@ void describe(
               container,
               `apply --mirror ${LIVE_MIRROR} --yes`,
             );
+
             assertExit(first, 0);
             const switched = await enabledRepositories(container);
 
@@ -180,6 +189,7 @@ void describe(
               container,
               `apply --mirror ${chosenMirror(first).id} --yes`,
             );
+
             assertExit(again, 0);
             assert.match(again.stdout, /No changes needed/);
           }),

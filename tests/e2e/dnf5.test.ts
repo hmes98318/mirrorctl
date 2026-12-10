@@ -48,7 +48,9 @@ function switchedTo(
   if (run.id === ENDED_RELEASE) {
     return { id: OTHER_MIRROR, prefix: ARCHIVE };
   }
+
   const chosen = chosenMirror(applied);
+
   return { id: chosen.id, prefix: `${treeOf(chosen, "fedora")}/` };
 }
 
@@ -67,18 +69,23 @@ async function enabledSources(
       'dnf5 --dump-repo-config="$ids"',
   );
   const sources = new Map<string, Sources>();
+
   for (const block of output.split(/^(?==+ ")/m)) {
     const id = /^=+ "([^"]+)"/.exec(block)?.[1];
+
     if (id === undefined) {
       continue;
     }
+
     const value = (key: string) =>
       new RegExp(`^${key} = (.*)$`, "m").exec(block)?.[1] ?? "";
+
     sources.set(id, {
       baseurl: value("baseurl"),
       metalink: value("metalink"),
     });
   }
+
   return sources;
 }
 
@@ -99,6 +106,7 @@ void describe("dnf5 on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           const switched = switchedTo(run, applied);
           const after = await enabledSources(container);
+
           assert.deepEqual([...after.keys()].sort(), [...before.keys()].sort());
           // The repository of Cisco is not a mirror of the distribution.
           assert.deepEqual(after.get(CISCO), before.get(CISCO));
@@ -120,6 +128,7 @@ void describe("dnf5 on a mirror", { concurrency: concurrency() }, () => {
             container,
             `apply --mirror ${switched.id} --yes`,
           );
+
           assertExit(again, 0);
           assert.match(again.stdout, /No changes needed/);
         }),
@@ -131,6 +140,7 @@ void describe("dnf5 on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const original = await enabledSources(container);
+
           assertExit(
             await mirrorctl(
               container,
@@ -159,10 +169,12 @@ void describe("dnf5 on a mirror", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const directories = ["/etc/yum.repos.d", "/usr/share/dnf5/repos.d"];
+
           await container.mustSh(
             `mkdir -p ${directories.join(" ")} ${OVERRIDES}`,
           );
           const original = await snapshot(container, ...directories, OVERRIDES);
+
           assertExit(
             await mirrorctl(
               container,

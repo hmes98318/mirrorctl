@@ -32,8 +32,10 @@ export function refusingWget(handler: Handler): Handler {
   return (request, response) => {
     if (request.headers["user-agent"]?.startsWith("Wget") === true) {
       response.writeHead(403).end();
+
       return;
     }
+
     handler(request, response);
   };
 }
@@ -51,6 +53,7 @@ export function repository(
     const date = released(request.url ?? "").toUTCString();
     const until =
       expires === undefined ? "" : `Valid-Until: ${expires.toUTCString()}\n`;
+
     response
       .writeHead(200)
       .end(request.method === "HEAD" ? "" : `Date: ${date}\n${until}`);
@@ -67,13 +70,16 @@ export async function withFakeMirror(
     requests.push(request.url ?? "");
     handler(request, response);
   });
+
   // Containers on Linux reach the host through its gateway address, so the
   // server cannot listen on the loopback interface only.
   await new Promise<void>((resolve) => server.listen(0, "0.0.0.0", resolve));
   const address = server.address();
+
   if (address === null || typeof address === "string") {
     throw new Error("The fake mirror has no port");
   }
+
   try {
     await body({
       url: `http://host.docker.internal:${String(address.port)}`,

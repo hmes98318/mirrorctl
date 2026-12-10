@@ -28,14 +28,18 @@ const REPOSITORIES = "/etc/apk/repositories";
  */
 function index(timestamp: number): Handler {
   const header = Buffer.alloc(512);
+
   header.write(".SIGN.RSA.test");
   header.write(timestamp.toString(8).padStart(11, "0"), 136);
   const archive = gzipSync(header);
+
   return (request, response) => {
     if (request.url?.endsWith("/APKINDEX.tar.gz") !== true) {
       notFound(request, response);
+
       return;
     }
+
     response.writeHead(200).end(request.method === "HEAD" ? "" : archive);
   };
 }

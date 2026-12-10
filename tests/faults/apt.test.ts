@@ -74,6 +74,7 @@ const splitArchives: Handler = (request, response) => {
   const lacking = url.includes("/ubuntu-ports/")
     ? "/binary-amd64/"
     : "/binary-arm64/";
+
   if (url.includes(lacking)) {
     notFound(request, response);
   } else {
@@ -104,6 +105,7 @@ Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 
   for (const run of ubuntu) {
     const { arch, uri } = FOREIGN[run.platform];
+
     for (const { name, file, entry } of forms) {
       void test(
         `${run.label}: ${name} is checked for the architecture it names`,
@@ -320,12 +322,15 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
         () => {
           const hoursAgo = (hours: number) =>
             new Date(Date.now() - hours * 3_600_000);
+
           const published = (url: string) => {
             if (url.startsWith("http://deb.debian.org/")) {
               return hoursAgo(official);
             }
+
             return hoursAgo(url.includes("debian-security") ? 240 : official);
           };
+
           return withFakeMirror(repository(published), (mirror) =>
             withContainer(run, async (container) => {
               await interceptVerification(container, "exit 0");
@@ -339,6 +344,7 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
                 planned.stdout,
                 "/etc/apt/sources.list.d/debian.sources",
               );
+
               assert.match(
                 sources,
                 new RegExp(
@@ -361,6 +367,7 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
           () => new Date("2024-01-01"),
           new Date("2024-01-08"),
         );
+
         // The release has left every address but the archive.
         const handler: Handler = (request, response) => {
           if (request.url?.startsWith("http://archive.debian.org/") === true) {
@@ -369,6 +376,7 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
             notFound(request, response);
           }
         };
+
         return withFakeMirror(handler, (mirror) =>
           withContainer(run, async (container) => {
             await interceptVerification(container, "exit 0");
@@ -505,6 +513,7 @@ exec /usr/bin/mv "$@"
                 "[ ! -e /tmp/broken ] || exit 100; exit 0",
               );
               const original = await snapshot(container, "/etc/apt");
+
               await container.mustSh(proxied(mirror.url, TO_FIXED));
               await container.mustSh("touch /tmp/broken");
               assertExit(
@@ -550,6 +559,7 @@ exec /usr/bin/mv "$@"
               withContainer(run, async (container) => {
                 await interceptVerification(container, "exit 0");
                 const original = await snapshot(container, "/etc/apt");
+
                 await container.mustSh(
                   `${twiceAppliedOnceRestored(mirror.url)} && ${edit}`,
                 );
@@ -681,6 +691,7 @@ exec /usr/bin/mv "$@"
                 `cp ${DEBIAN_SOURCES} "/etc/apt/sources.list.d/mirrör's list.sources"`,
               );
               const original = await snapshot(container, "/etc/apt");
+
               await container.mustSh(proxied(mirror.url, TO_FIXED));
               assert.notEqual(await snapshot(container, "/etc/apt"), original);
 

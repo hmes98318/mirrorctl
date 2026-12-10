@@ -144,6 +144,7 @@ void describe("dnf5 failures", { concurrency: concurrency() }, () => {
             assertExit(applied, 0);
             assert.match(applied.stdout, /\[updates-testing\] is not on/);
             const written = await container.mustSh(`cat ${OVERRIDE}`);
+
             assert.doesNotMatch(written, /updates-testing/);
             assert.match(
               written,

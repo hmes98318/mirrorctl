@@ -55,6 +55,7 @@ export function resetColors(): void {
   if (process.stdout.isTTY) {
     process.stdout.write("\u001b[0m");
   }
+
   if (process.stderr.isTTY) {
     process.stderr.write("\u001b[0m");
   }

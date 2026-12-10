@@ -48,7 +48,9 @@ export function chosenMirror(result: CommandResult): Mirror {
     ),
   ];
   const id = trials.at(-1)?.[1];
+
   assert.ok(id !== undefined, `no mirror was chosen\n${result.stdout}`);
+
   return catalogMirror(id);
 }
 
@@ -70,6 +72,7 @@ export function snapshot(
   ...directories: string[]
 ): Promise<string> {
   const paths = directories.join(" ");
+
   return container.mustSh(
     `find ${paths} -type f -exec sha256sum {} + | sort -k 2; ` +
       `find ${paths} -exec stat -c '%a %U %n' {} + | sort -k 3`,
@@ -86,6 +89,7 @@ export function mirrorctlOnTerminal(
   ...answers: string[]
 ): Promise<CommandResult> {
   const typed = answers.map((answer) => `'${answer}'`).join(" ");
+
   return container.sh(
     `printf '%s\\n' ${typed} | script -qec 'bash /mirrorctl/mirrorctl.sh ${args}' /dev/null`,
   );

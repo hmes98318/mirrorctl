@@ -279,6 +279,7 @@ void describe("official addresses", { concurrency: concurrency() }, () => {
       () =>
         withContainer(run, async (container) => {
           const list = "mirror+file:///etc/apt/mirrors/debian.list";
+
           await container.mustSh(
             edited(
               "debian-13-cloud",
@@ -392,6 +393,7 @@ deb http://repo.corp.example/tools bookworm tools
               result.stdout,
               "/etc/apt/sources.list",
             );
+
             assert.match(planned, switched);
             assert.match(planned, kept);
           }),

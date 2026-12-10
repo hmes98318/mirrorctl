@@ -84,6 +84,7 @@ async function removeLeftovers(runId: string): Promise<void> {
     filter,
   ]);
   const ids = listed.stdout.split("\n").filter((id) => id !== "");
+
   if (ids.length > 0) {
     warn(`Removing ${String(ids.length)} leftover test container(s)`);
     await capture("docker", ["rm", "--force", ...ids]);
@@ -110,7 +111,9 @@ async function runTests(
   };
   // Ctrl+C reaches the test processes too; wait for them, then clean up.
   const ignoreInterrupt = (): void => undefined;
+
   process.on("SIGINT", ignoreInterrupt);
+
   try {
     return await runAttached(
       process.execPath,
@@ -126,37 +129,49 @@ async function runTests(
 
 async function main(): Promise<number> {
   const { values, positionals } = parseCommandLine();
+
   if (values.help) {
     process.stdout.write(HELP);
+
     return 0;
   }
+
   process.chdir(REPOSITORY_ROOT);
   requireKnown("seam", values.seam, SEAMS);
   const selection = select(values);
+
   if (values.pull) {
     await prepareImages(selection, { rebuild: false, noCache: false });
   }
+
   if (values.list) {
     await listImages(selection);
+
     return 0;
   }
+
   if (values["require-images"]) {
     await requireImages(selection);
   }
+
   if (!values["no-build"]) {
     step("Building mirrorctl.sh");
     const result = await build();
+
     for (const tool of result.skippedChecks) {
       warn(`${tool} is not installed, so its check was skipped`);
     }
   }
+
   step(`Running tests for ${selection.platforms.join(", ")}`);
   const code = await runTests(values, selection, positionals);
+
   if (code === 0) {
     success("All selected tests passed");
   } else {
     fail("Some tests failed");
   }
+
   return code;
 }
 

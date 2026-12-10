@@ -46,6 +46,7 @@ async function cases(
   setup?: string,
 ): Promise<Case[]> {
   const runs = await runsFor(distro, [id]);
+
   return runs.map((run) => ({
     run: setup === undefined ? run : { ...run, setup },
     ...rest,
@@ -92,15 +93,19 @@ function mirrors(
   traffic: Traffic,
 ): Handler {
   let waiting = 0;
+
   return (request, response) => {
     const { hostname } = new URL(request.url ?? "", "http://unknown.invalid");
+
     traffic.agents.add(request.headers["user-agent"]);
     traffic.requests.add(
       [request.method, request.headers.range].filter(Boolean).join(" "),
     );
+
     if (hostname === silent) {
       return;
     }
+
     waiting++;
     traffic.peak = Math.max(traffic.peak, waiting);
     setTimeout(() => {
@@ -126,6 +131,7 @@ void describe("latency check", { concurrency: concurrency() }, () => {
           [broken[1], 503],
         ]);
         const handler = refusingWget(mirrors(statuses, silent[1], traffic));
+
         return withFakeMirror(handler, (proxy) =>
           withContainer(run, async (container) => {
             const result = await container.sh(

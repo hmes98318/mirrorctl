@@ -62,6 +62,7 @@ export function requireKnown(
   known: readonly string[],
 ): void {
   const unknown = values.filter((value) => !known.includes(value));
+
   if (unknown.length > 0) {
     throw new Error(
       `Unknown ${kind}: ${unknown.join(", ")} (known: ${known.join(", ")})`,
@@ -88,15 +89,19 @@ export function select(values: SelectionValues): Selection {
   const requested = values.platform.filter(isPlatform);
   let platforms: readonly Platform[] =
     requested.length > 0 ? requested : [hostPlatform()];
+
   if (values["all-platforms"]) {
     platforms = PLATFORMS;
   }
+
   const runs = cases.flatMap((entry) =>
     entry.platforms.filter((platform) => platforms.includes(platform)),
   );
+
   if (runs.length === 0) {
     throw new Error(`No selected release runs on ${platforms.join(", ")}`);
   }
+
   return { cases, platforms };
 }
 
@@ -123,11 +128,13 @@ async function missingImages(
   platform: Platform,
 ): Promise<string[]> {
   const missing: string[] = [];
+
   for (const image of new Set([entry.base, testImage(entry, platform)])) {
     if (!(await hasImage(image, platform))) {
       missing.push(image);
     }
   }
+
   return missing;
 }
 
@@ -138,6 +145,7 @@ export async function listImages(selection: Selection): Promise<void> {
     const origin = image === entry.base ? "" : ` ${dim(`from ${entry.base}`)}`;
     const line = `${entry.id.padEnd(22)} ${platform.padEnd(12)} ${dim(image)}${origin}`;
     const missing = await missingImages(entry, platform);
+
     if (missing.length === 0) {
       success(line);
     } else {
@@ -165,7 +173,9 @@ async function pullImage(
     platform,
     entry.base,
   ]);
+
   resetColors();
+
   return code === 0;
 }
 
@@ -175,6 +185,7 @@ async function buildImage(
   noCache: boolean,
 ): Promise<boolean> {
   const image = testImage(entry, platform);
+
   step(`Building ${image} from ${entry.base}`);
   const buildArguments = { ["BASE"]: entry.base, ...entry.arguments };
   const code = await runAttached("docker", [
@@ -195,7 +206,9 @@ async function buildImage(
     path.join(IMAGES_DIRECTORY, `${entry.recipe ?? ""}.Dockerfile`),
     IMAGES_DIRECTORY,
   ]);
+
   resetColors();
+
   return code === 0;
 }
 
@@ -217,12 +230,16 @@ export async function prepareImages(
       warn(
         `Could not make ${entry.base} for ${platform}; its tests will be skipped`,
       );
+
       return;
     }
+
     if (entry.recipe === undefined) {
       return;
     }
+
     const image = testImage(entry, platform);
+
     if (
       (options.rebuild || !(await hasImage(image, platform))) &&
       !(await buildImage(entry, platform, options.noCache))
@@ -237,11 +254,13 @@ export async function prepareImages(
 /** Fails when an image is missing, so that no test is skipped unnoticed. */
 export async function requireImages(selection: Selection): Promise<void> {
   const missing: string[] = [];
+
   await forEachImage(selection, async (entry, platform) => {
     for (const image of await missingImages(entry, platform)) {
       missing.push(`${image} (${platform})`);
     }
   });
+
   if (missing.length > 0) {
     throw new Error(`Missing images: ${missing.join(", ")}`);
   }

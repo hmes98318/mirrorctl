@@ -51,6 +51,7 @@ async function becomeSystem(container: Container, root: string): Promise<void> {
     // Arch Linux has a single architecture.
     ...(root === "arch" ? { uname: "echo x86_64" } : {}),
   };
+
   for (const [name, script] of Object.entries(standIns)) {
     await container.writeFile(
       `/usr/local/bin/${name}`,
@@ -63,6 +64,7 @@ async function becomeSystem(container: Container, root: string): Promise<void> {
 /** Asserts that the interface left the screen it switched to. */
 function assertScreenRestored(raw: string): void {
   const entered = raw.lastIndexOf("\u001b[?1049h");
+
   assert.notEqual(entered, -1, "the alternate screen was never used");
   assert.ok(raw.lastIndexOf("\u001b[?1049l") > entered);
 }
@@ -84,6 +86,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
         }),
     );
   }
+
   for (const run of debianHost) {
     void test(
       `${run.label}: the main menu says nothing about the end of a supported release`,
@@ -170,12 +173,14 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
           );
 
           const filtered = lastFrame(session, /Type: Company \(t\)/);
+
           assert.match(filtered, /Alibaba Cloud +CN +company +12 ms/);
           assert.doesNotMatch(filtered, /university|East Asia|Other regions/);
           // The second check of the mirrors was asked for.
           const asked = await container.mustSh(
             `grep -c mirrors.aliyun.com/ ${CURL_LOG}`,
           );
+
           assert.equal(asked.trim(), "2");
         }),
     );
@@ -416,6 +421,7 @@ void describe(
             );
 
             const filtered = lastFrame(session, /Country: Worldwide \(c\)/);
+
             assert.doesNotMatch(filtered, /East Asia|Europe/);
           }),
       );
@@ -470,6 +476,7 @@ void describe(
           () =>
             withContainer(run, async (container) => {
               const list = "/etc/apt/sources.list";
+
               await container.mustSh("rm /etc/apt/sources.list.d/*");
               await container.writeFile(
                 list,
@@ -492,6 +499,7 @@ void describe(
               ]);
 
               const frame = lastFrame(session, /What do you want to do\?/);
+
               assert.match(frame, /first\.example/);
               assert.doesNotMatch(frame, /second\.example/);
             }),
@@ -514,6 +522,7 @@ void describe(
               );
 
               const frame = lastFrame(session, /What do you want to do\?/);
+
               assert.match(frame, /Current sources/);
               rows.forEach((row) => {
                 assert.match(frame, row);

@@ -53,9 +53,11 @@ const CATALOG = await readMirrors();
 /** Returns the mirror of the catalog with the given id. */
 export function catalogMirror(id: string): Mirror {
   const mirror = CATALOG.find((entry) => entry.id === id);
+
   if (mirror === undefined) {
     throw new Error(`The catalog has no mirror ${id}`);
   }
+
   return mirror;
 }
 
@@ -65,9 +67,11 @@ export function catalogMirror(id: string): Mirror {
  */
 export function mirrorWithout(key: string): Mirror {
   const mirror = CATALOG.find((entry) => !entry.trees.has(key));
+
   if (mirror === undefined) {
     throw new Error(`Every mirror of the catalog carries ${key}`);
   }
+
   return mirror;
 }
 
@@ -97,9 +101,11 @@ export const CATALOG_HOSTS: readonly string[] = [
  */
 export function treeOf(mirror: Mirror, key: string): string {
   const directory = mirror.trees.get(key);
+
   if (directory === undefined) {
     throw new Error(`Mirror ${mirror.id} has no tree ${key}`);
   }
+
   return `${mirror.url}/${directory}`;
 }
 

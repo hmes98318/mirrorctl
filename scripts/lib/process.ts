@@ -47,6 +47,7 @@ export function capture(
             timedOut = true;
             child.kill("SIGKILL");
           }, options.timeoutMs);
+
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
     child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
     // A command that exits without reading its input closes the pipe early; that
@@ -81,6 +82,7 @@ export function runAttached(
 ): Promise<number> {
   return new Promise((resolve, reject) => {
     const child = spawn(command, args, { stdio: "inherit", env });
+
     child.on("error", reject);
     child.on("close", (code) => {
       resolve(code ?? 128);
@@ -92,6 +94,7 @@ export function runAttached(
 export async function isAvailable(command: string): Promise<boolean> {
   try {
     const result = await capture(command, ["--version"], { timeoutMs: 30_000 });
+
     return result.code === 0;
   } catch {
     return false;

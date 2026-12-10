@@ -92,6 +92,7 @@ async function standInApt(
   snippets: { readonly trial?: string; readonly verify?: string } = {},
 ): Promise<void> {
   const { trial = ":", verify = ":" } = snippets;
+
   await container.writeFile(
     "/usr/local/bin/apt-get",
     `#!/bin/sh
@@ -246,6 +247,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             assertOneInterface(session);
             const frame = lastFrame(session, /What do you want to do\?/);
+
             assert.match(frame, /deb\.debian\.org +Official source/);
             assert.doesNotMatch(frame, /xtom|later\.example/);
           }),
@@ -523,6 +525,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
               assertOneInterface(session);
               const found = await container.sh(`test -e ${CLOUD_SETTING}`);
+
               assert.equal(found.code, exists);
             }),
           ),
@@ -613,12 +616,14 @@ void describe("restoring in the menu", { concurrency: concurrency() }, () => {
     proxy: FakeMirror,
   ): Promise<void> => {
     await standInApt(container);
+
     for (const mirror of [FIXED_MIRROR, "official"]) {
       await container.mustSh(
         proxied(proxy, `apply --mirror ${mirror} --country HK --yes`),
       );
     }
   };
+
   const toTheBackups: Step = { see: /What do you want to do\?/, type: "5" };
 
   for (const run of debian13) {

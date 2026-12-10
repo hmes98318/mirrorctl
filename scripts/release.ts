@@ -54,15 +54,18 @@ function inRepository(file: string): string {
 
 async function git(...args: string[]): Promise<string> {
   const result = await capture("git", ["-C", REPOSITORY_ROOT, ...args]);
+
   if (result.code !== 0) {
     throw new Error(`git ${args.join(" ")} failed:\n${result.stderr}`);
   }
+
   return result.stdout.trim();
 }
 
 /** Runs git on the terminal, where hooks and signing may ask questions. */
 async function gitOnTerminal(...args: string[]): Promise<void> {
   const code = await runAttached("git", ["-C", REPOSITORY_ROOT, ...args]);
+
   if (code !== 0) {
     throw new Error(`git ${args.join(" ")} failed`);
   }
@@ -78,21 +81,26 @@ async function checkPreconditions(version: string): Promise<void> {
   if (!VERSION.test(version)) {
     throw new Error(`"${version}" is not a version such as 0.2.0`);
   }
+
   if ((await git("status", "--porcelain")) !== "") {
     throw new Error(
       "The working tree has changes; commit or remove them first",
     );
   }
+
   const compare = (other: string): number =>
     version.localeCompare(other, "en", { numeric: true });
   const current = await readVersion();
+
   if (compare(current) < 0) {
     throw new Error(`${version} is lower than the current version ${current}`);
   }
+
   const tags = (await git("tag", "--list", "v*")).split("\n");
   const newer = tags
     .map((tag) => tag.slice(1))
     .find((released) => VERSION.test(released) && compare(released) <= 0);
+
   if (newer !== undefined) {
     throw new Error(`${version} is not newer than the released ${newer}`);
   }
@@ -106,9 +114,11 @@ async function editJson(
   const content: unknown = JSON.parse(
     await readFile(inRepository(file), "utf8"),
   );
+
   if (!isObject(content)) {
     throw new Error(`${file} does not contain a JSON object`);
   }
+
   edit(content);
   await writeFile(
     inRepository(file),
@@ -124,9 +134,11 @@ async function writeVersion(version: string): Promise<void> {
     // The lock file repeats the version in the entry of the root package.
     const packages = lock.packages;
     const rootPackage = isObject(packages) ? packages[""] : undefined;
+
     if (!isObject(rootPackage)) {
       throw new Error("package-lock.json has no entry for the root package");
     }
+
     lock.version = version;
     rootPackage.version = version;
   });
@@ -150,6 +162,7 @@ async function release(version: string): Promise<void> {
       text: await readFile(inRepository(file), "utf8"),
     })),
   );
+
   try {
     step(`Writing version ${version}`);
     await writeVersion(version);
@@ -158,14 +171,18 @@ async function release(version: string): Promise<void> {
     await gitOnTerminal("commit", "--quiet", "--allow-empty", "-m", message);
   } catch (error: unknown) {
     await git("reset", "--quiet", "--", ...RELEASE_FILES);
+
     for (const { file, text } of originals) {
       await writeFile(inRepository(file), text);
     }
+
     throw error;
   }
+
   await gitOnTerminal("tag", "--annotate", "-m", message, tag);
   success(`Released ${tag}; nothing was pushed`);
   const branch = (await git("branch", "--show-current")) || "HEAD";
+
   process.stdout.write(
     `${dim(`Publish it with: git push --atomic origin ${branch} ${tag}`)}\n`,
   );
@@ -175,11 +192,14 @@ async function release(version: string): Promise<void> {
 async function check(tag: string): Promise<void> {
   step(`Checking the release ${tag}`);
   const version = await readVersion();
+
   if (tag !== `v${version}`) {
     fail(`The tag is ${tag}, but package.json has ${version}`);
     process.exitCode = 1;
+
     return;
   }
+
   success(`${tag} is the version in package.json`);
 }
 
@@ -192,29 +212,40 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h", default: false },
     },
   });
+
   if (values.help) {
     process.stdout.write(HELP);
+
     return;
   }
+
   if (values.check !== undefined) {
     if (positionals.length > 0 || values["dry-run"]) {
       throw new Error("--check takes only a tag");
     }
+
     await check(values.check);
+
     return;
   }
+
   const [version, ...extra] = positionals;
+
   if (version === undefined || extra.length > 0) {
     throw new Error("Give exactly one version, such as 0.2.0 (see --help)");
   }
+
   await checkPreconditions(version);
+
   if (values["dry-run"]) {
     success(`Version ${version} can be released`);
     process.stdout.write(
       `${dim(`Would write ${RELEASE_FILES.join(", ")}, commit them, and tag v${version}`)}\n`,
     );
+
     return;
   }
+
   await release(version);
 }
 
