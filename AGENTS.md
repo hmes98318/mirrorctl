@@ -1,6 +1,6 @@
 # AGENTS.md
 
-<!-- project-standards: 0.6.0 -->
+<!-- project-standards: 0.7.0 -->
 
 ## Mandatory Instructions
 

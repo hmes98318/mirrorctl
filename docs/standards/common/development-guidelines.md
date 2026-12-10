@@ -20,7 +20,7 @@ Use these guidelines for every change.
 ### Readability
 
 - Prioritize human readability over code compactness.
-- Separate functions, classes, and distinct logical sections with appropriate blank lines.
+- Separate functions, classes, and other top-level definitions with blank lines. Inside a function body, separate groups of related statements, such as preparing inputs, performing the action, and building the result, with one blank line instead of writing a long unbroken block.
 - Break down dense expressions when meaningful intermediate variables improve clarity.
 
 ### Comments
@@ -31,7 +31,7 @@ Use these guidelines for every change.
 
 ### Consistency
 
-- Follow repository conventions and enforced formatter settings.
+- Follow repository conventions and enforced formatter settings. Where nearby code is cramped, new code still follows the Readability rules above, unless an enforced formatter or linter rule forbids it.
 - Preserve behavior and public interfaces outside the intended change; avoid unrelated refactoring.
 
 ## Required workflow

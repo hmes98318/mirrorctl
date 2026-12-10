@@ -1,5 +1,6 @@
 // @ts-check
 import eslint from "@eslint/js";
+import stylistic from "@stylistic/eslint-plugin";
 import perfectionist from "eslint-plugin-perfectionist";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
@@ -24,10 +25,22 @@ export default defineConfig(
     },
   },
   {
-    plugins: { perfectionist },
+    plugins: { "@stylistic": stylistic, perfectionist },
     rules: {
       eqeqeq: ["error", "always", { null: "ignore" }],
       "@typescript-eslint/switch-exhaustiveness-check": "error",
+      "@stylistic/padding-line-between-statements": [
+        "error",
+        { blankLine: "always", prev: "*", next: "return" },
+        { blankLine: "always", prev: ["const", "let", "var"], next: "*" },
+        {
+          blankLine: "any",
+          prev: ["const", "let", "var"],
+          next: ["const", "let", "var"],
+        },
+        { blankLine: "always", prev: "block-like", next: "*" },
+        { blankLine: "always", prev: "*", next: "block-like" },
+      ],
       "perfectionist/sort-imports": [
         "error",
         {
