@@ -6,8 +6,10 @@
 # dnf backend.
 distro_centos_init() {
   local major=${_MC_OS_VERSION%%.*} key=centosofficial
+
   _MC_DNF_COMMAND=dnf
   _MC_DNF_DEFAULTS='baseos appstream extras'
+
   case $_MC_OS_NAME:$major in
     'CentOS Linux:7')
       _MC_DNF_COMMAND=yum
@@ -31,8 +33,10 @@ distro_centos_init() {
         "(supported: CentOS Linux 7 and 8, CentOS Stream 8 to 10)"
       ;;
   esac
+
   _MC_BACKEND=dnf
   _MC_DNF_GPGKEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-$key
+
   if [[ $_MC_EOL == yes ]]; then
     _MC_DNF_TREE=centos-vault
     _MC_DNF_OFFICIAL_URL=https://vault.centos.org
@@ -65,13 +69,16 @@ distro_centos_vault() {
 distro_centos7_repos() {
   local entry id file directory release=7.9.2009 prefix=''
   local contentdir=${_REPO_VARS[contentdir]-}
+
   # Architectures other than x86_64 have a tree of their own.
   [[ $contentdir != altarch && (-n $contentdir || $_MC_ARCH == x86_64) ]] || prefix=altarch/
+
   for entry in base:Base:os updates:Base:updates extras:Base:extras \
     centosplus:Base:centosplus cr:CR:cr fasttrack:fasttrack:fasttrack; do
     IFS=: read -r id file directory <<<"$entry"
     distro_centos_vault "$id" "CentOS-$file.repo" "$prefix$release/$directory/\$basearch/"
   done
+
   # Source packages are the same for every architecture.
   for entry in base:os updates:updates extras:extras centosplus:centosplus; do
     IFS=: read -r id directory <<<"$entry"
@@ -81,12 +88,14 @@ distro_centos7_repos() {
 
 distro_centos8_repos() {
   local entry id file directory release=8.5.2111
+
   for entry in baseos:BaseOS:BaseOS appstream:AppStream:AppStream cr:ContinuousRelease:cr \
     devel:Devel:Devel extras:Extras:extras fasttrack:FastTrack:fasttrack \
     ha:HighAvailability:HighAvailability plus:Plus:centosplus powertools:PowerTools:PowerTools; do
     IFS=: read -r id file directory <<<"$entry"
     distro_centos_vault "$id" "CentOS-Linux-$file.repo" "$release/$directory/\$basearch/os/"
   done
+
   for entry in baseos:BaseOS appstream:AppStream extras:extras plus:centosplus; do
     IFS=: read -r id directory <<<"$entry"
     distro_centos_vault "$id-source" CentOS-Linux-Sources.repo "$release/$directory/Source/"
@@ -95,14 +104,17 @@ distro_centos8_repos() {
 
 distro_centos_stream8_repos() {
   local entry id file directory release=8-stream
+
   for entry in baseos:BaseOS:BaseOS appstream:AppStream:AppStream extras:Extras:extras \
     ha:HighAvailability:HighAvailability nfv:NFV:NFV powertools:PowerTools:PowerTools \
     rt:RealTime:RT resilientstorage:ResilientStorage:ResilientStorage; do
     IFS=: read -r id file directory <<<"$entry"
     distro_centos_vault "$id" "CentOS-Stream-$file.repo" "$release/$directory/\$basearch/os/"
   done
+
   distro_centos_vault extras-common CentOS-Stream-Extras-common.repo \
     "$release/extras/\$basearch/extras-common/" RPM-GPG-KEY-CentOS-SIG-Extras
+
   for entry in baseos:BaseOS appstream:AppStream extras:extras ha:HighAvailability nfv:NFV \
     powertools:PowerTools rt:RT resilientstorage:ResilientStorage; do
     IFS=: read -r id directory <<<"$entry"
@@ -119,6 +131,7 @@ distro_centos_stream() {
 
 distro_centos_stream_repos() {
   local entry id file directory repository key=RPM-GPG-KEY-CentOS-SIG-Extras-SHA512
+
   for entry in baseos:centos:BaseOS appstream:centos:AppStream crb:centos:CRB \
     highavailability:centos-addons:HighAvailability nfv:centos-addons:NFV rt:centos-addons:RT \
     resilientstorage:centos-addons:ResilientStorage; do
@@ -130,6 +143,7 @@ distro_centos_stream_repos() {
     distro_centos_stream "$id-source" "$file.repo" "\$stream/$directory/source/tree/" \
       "centos-$id-source-\$stream" source
   done
+
   repository=centos-extras-sig-extras-common
   distro_centos_stream extras-common centos-addons.repo \
     SIGs/\$stream/extras/\$basearch/extras-common/ "$repository-\$stream" \$basearch "$key"

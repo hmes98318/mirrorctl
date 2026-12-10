@@ -30,12 +30,14 @@ fs_same() {
 fs_install() {
   local source=$1 target=$2 mode=$3 draft
   draft=$(mktemp "${target%/*}/.mirrorctl.XXXXXX") || return 1
+
   if cat "$source" >"$draft" && chmod "$mode" "$draft" && mv -f "$draft" "$target"; then
     if command -v restorecon >/dev/null 2>&1; then
       restorecon "$target" >/dev/null 2>&1 || log_warn "restorecon failed for $target"
     fi
     return 0
   fi
+
   rm -f "$draft"
   return 1
 }

@@ -7,6 +7,7 @@ distro_almalinux_init() {
   local major=${_MC_OS_VERSION%%.*} key
   key=AlmaLinux-$major
   _MC_DNF_DEFAULTS='baseos appstream extras'
+
   case $major in
     8) key=AlmaLinux ;;
     9) ;;
@@ -15,6 +16,7 @@ distro_almalinux_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported AlmaLinux release: $_MC_OS_PRETTY (supported: 8 to 10)"
       ;;
   esac
+
   _MC_BACKEND=dnf
   _MC_DNF_COMMAND=dnf
   _MC_DNF_TREE=almalinux
@@ -49,20 +51,25 @@ distro_almalinux_directory() {
 # Prints "ID FILE PATH OFFICIAL" for every official repository of the release.
 distro_almalinux_repos() {
   local entry id directory file
+
   if [[ ${_MC_OS_VERSION%%.*} == 8 ]]; then
     # AlmaLinux 8 keeps the default repositories in one file.
     for entry in baseos:BaseOS appstream:AppStream extras:extras ha:HighAvailability \
       plus:plus powertools:PowerTools resilientstorage:ResilientStorage sap:SAP \
       saphana:SAPHANA; do
       IFS=: read -r id directory <<<"$entry"
+
       case $id in
         baseos | appstream | extras) file=almalinux.repo ;;
         *) file=almalinux-$id.repo ;;
       esac
+
       distro_almalinux_directory "$id" "$directory" "$file" debuginfo
     done
+
     return 0
   fi
+
   for entry in baseos:BaseOS appstream:AppStream crb:CRB extras:extras \
     highavailability:HighAvailability plus:plus resilientstorage:ResilientStorage sap:SAP \
     saphana:SAPHANA; do

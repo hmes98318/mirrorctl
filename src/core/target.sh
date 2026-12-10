@@ -29,9 +29,11 @@ target_init() {
       ;;
     *://*)
       url_is_acceptable "$value" || cli_reject "Not an acceptable mirror URL: $value"
+
       while [[ $value == */ ]]; do
         value=${value%/}
       done
+
       _MC_TARGET_KIND=url
       _MC_TARGET_ID=custom
       _MC_TARGET_URL=$value
@@ -68,15 +70,19 @@ target_tree_url() {
 # difference.
 target_replaces() {
   local url=$1 named
+
   while [[ $url == */ ]]; do
     url=${url%/}
   done
+
   for named in ${_MC_OPT_REPLACE[@]+"${_MC_OPT_REPLACE[@]}"}; do
     while [[ $named == */ ]]; do
       named=${named%/}
     done
+
     [[ $url != "$named" && $url != "$named"/* ]] || return 0
   done
+
   return 1
 }
 

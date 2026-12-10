@@ -66,6 +66,7 @@ sources_unrecognized() {
 # names a service that hands out mirrors.
 sources_identity() {
   local id country
+
   if [[ $1 == list ]] && sources_official_host "$2"; then
     printf 'official Official mirror list'
   elif mirror_is_known_host "$2"; then
@@ -88,24 +89,29 @@ sources_list() {
   local lines kind url name host i
   local -a hosts=() kinds=() repositories=()
   local -A position=()
+
   detect_system
   backend read_state
   lines=$(backend current)
+
   while read -r kind url name; do
     url_split "$url" || continue
     host=${_URL_HOST//[[:cntrl:]|]/}
     name=${name//[[:cntrl:]|]/}
     [[ -n $host ]] || continue
+
     if [[ -z ${position[$host]+set} ]]; then
       position[$host]=${#hosts[@]}
       hosts+=("$host")
       kinds+=("$kind")
       repositories+=('')
     fi
+
     i=${position[$host]}
     [[ ", ${repositories[i]}, " == *", $name, "* ]] ||
       repositories[i]+=${repositories[i]:+, }$name
   done <<<"$lines"
+
   for ((i = 0; i < ${#hosts[@]}; i++)); do
     kind=$(sources_identity "${kinds[i]}" "${hosts[i]}")
     printf '%s|%s|%s|%s\n' "${hosts[i]}" "${kind%% *}" "${kind#* }" "${repositories[i]}"

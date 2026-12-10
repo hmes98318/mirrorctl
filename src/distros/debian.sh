@@ -14,14 +14,17 @@ distro_debian_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported Debian release: $_MC_OS_PRETTY (supported: 10 to 13)"
       ;;
   esac
+
   [[ $_MC_OS_VERSION != 10 && $_MC_OS_VERSION != 11 ]] || _MC_EOL=yes
   _MC_BACKEND=apt
   _MC_APT_CODENAME=$codename
   _MC_APT_COMPONENTS='main contrib non-free non-free-firmware'
+
   case $_MC_OS_VERSION in
     10 | 11) _MC_APT_DEFAULT_FILE=/etc/apt/sources.list ;;
     *) _MC_APT_DEFAULT_FILE=/etc/apt/sources.list.d/debian.sources ;;
   esac
+
   _MC_APT_KEYRINGS='/usr/share/keyrings/debian-archive-keyring.gpg /usr/share/keyrings/debian-archive-keyring.pgp'
   if [[ $_MC_OS_VERSION == 13 ]]; then
     _MC_APT_KEYRING=/usr/share/keyrings/debian-archive-keyring.pgp
@@ -36,6 +39,7 @@ distro_debian_trees() {
   if [[ $2 == security ]]; then
     _SOURCES_KEYS=debian-security
     _SOURCES_ROOTS=/debian-security
+
     # The security host serves the tree at its root as well.
     [[ $1 != security.debian.org ]] || _SOURCES_ROOTS+=' /'
   else

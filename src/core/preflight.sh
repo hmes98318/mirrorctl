@@ -22,6 +22,7 @@ preflight_install() {
 preflight() {
   local subject=$1 root=no download=no certificates=no lock=no message item command
   local -a missing=() packages=()
+
   case $1 in
     list | test)
       download=yes
@@ -45,7 +46,9 @@ preflight() {
       lock=yes
       ;;
   esac
+
   [[ $root == no ]] || flow_require_root "$subject"
+
   if [[ $download == yes ]]; then
     net_init
     if [[ -z $_MC_NET_TOOL ]]; then
@@ -53,20 +56,26 @@ preflight() {
       packages+=(curl)
     fi
   fi
+
   if [[ $certificates == yes ]] && ! net_has_ca_certificates; then
     missing+=('CA certificates (package: ca-certificates)')
     packages+=(ca-certificates)
   fi
+
   if [[ $lock == yes ]] && ! command -v flock >/dev/null 2>&1; then
     missing+=('flock (package: util-linux)')
     packages+=(util-linux)
   fi
+
   ((${#missing[@]} > 0)) || return 0
   message="$subject needs software that this system lacks:"
+
   for item in "${missing[@]}"; do
     message+=$'\n'"  - $item"
   done
+
   command=$(preflight_install "${packages[@]}")
   [[ -z $command ]] || message+=$'\n'"Install it with:"$'\n'"  $command"
+
   die "$_MC_EXIT_PRECHECK" "$message"
 }

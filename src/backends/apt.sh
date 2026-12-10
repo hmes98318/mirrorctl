@@ -45,6 +45,7 @@ _APT_KIND=''
 # suites of other releases.
 apt_suite_kind() {
   local codename=$_MC_APT_CODENAME
+
   case $1 in
     "$codename" | "$codename-updates" | "$codename-backports" | "$codename-backports-sloppy" | \
       "$codename-proposed" | "$codename-proposed-updates")
@@ -61,9 +62,11 @@ apt_suite_kind() {
 # source names, one per line; fails when there is no such file.
 apt_mirror_list() {
   local path=${1#mirror+file:} url _
+
   while [[ $path == //* ]]; do
     path=${path#/}
   done
+
   [[ -f $(fs_path "$path") ]] || return 1
   while read -r url _ || [[ -n $url ]]; do
     [[ -z $url || $url == '#'* ]] || printf '%s\n' "$url"
@@ -74,6 +77,7 @@ apt_mirror_list() {
 # addresses in the file it names; it is official only when all of them are.
 apt_classify_mirror_list() {
   local addresses url result=1
+
   addresses=$(apt_mirror_list "$1") || return 1
   while IFS= read -r url; do
     [[ -n $url ]] || continue
@@ -81,6 +85,7 @@ apt_classify_mirror_list() {
     apt_classify_url "$url" "$2" || return
     result=0
   done <<<"$addresses"
+
   return "$result"
 }
 
@@ -93,11 +98,13 @@ apt_classify_url() {
     apt_classify_mirror_list "$1" "$2"
     return
   fi
+
   url_split "$1" || return 1
   case $_URL_SCHEME in
     http | https | ftp) ;;
     *) return 1 ;;
   esac
+
   ! target_replaces "$1" || return 0
   ! sources_recognizes_tree "$_URL_HOST" "$_URL_PATH" "$2" || return 0
   sources_distro looks_official "$_URL_HOST" "$_URL_PATH" "$2" || return 1
@@ -109,12 +116,15 @@ apt_classify_url() {
 apt_classify() {
   local uri=$1 suite=$2 signed=$4 component
   local -a components=()
+
   apt_suite_kind "$suite" || return 1
   read -r -a components <<<"$3"
   ((${#components[@]} > 0)) || return 1
+
   for component in "${components[@]}"; do
     text_contains_word "$_MC_APT_COMPONENTS" "$component" || return 1
   done
+
   [[ -z $signed ]] || text_contains_word "$_MC_APT_KEYRINGS" "$signed" || return 1
   apt_classify_url "$uri" "$_APT_KIND"
 }
@@ -154,6 +164,7 @@ apt_parse_paragraph() {
   local path=$1 paragraph=$2 line name='' value options='' only_marker=yes
   local -A field=()
   local -a names=() types=() uris=() suites=()
+
   while IFS= read -r line; do
     case $line in
       '# Managed by mirrorctl'*) continue ;;
@@ -179,6 +190,7 @@ apt_parse_paragraph() {
       *) only_marker=no ;;
     esac
   done <<<"${paragraph%$'\n'}"
+
   [[ $only_marker == no ]] || return 0
   if ((${#names[@]} == 0)); then
     apt_keep_stanza "$path" "$paragraph"
@@ -191,6 +203,7 @@ apt_parse_paragraph() {
       return 0
       ;;
   esac
+
   read -r -a types <<<"${field[types]-}"
   read -r -a uris <<<"${field[uris]-}"
   read -r -a suites <<<"${field[suites]-}"
@@ -202,6 +215,7 @@ apt_parse_paragraph() {
   # The address and suite that keep the stanza, which a warning may name.
   local uri suite type label status=0 stopped=''
   local -a kinds=()
+
   for suite in "${suites[@]}"; do
     for uri in "${uris[@]}"; do
       apt_classify "$uri" "$suite" "${field[components]-}" "${field['signed-by']-}" || status=$?
@@ -210,10 +224,13 @@ apt_parse_paragraph() {
         break 2
       }
     done
+
     kinds+=("$_APT_KIND")
   done
+
   label=official
   ((status == 0)) || label=kept
+
   for type in "${types[@]}"; do
     for uri in "${uris[@]}"; do
       for suite in "${suites[@]}"; do
@@ -222,6 +239,7 @@ apt_parse_paragraph() {
       done
     done
   done
+
   if ((status != 0)); then
     ((status != 2)) || _APT_LOOKALIKES+=("$stopped")
     apt_keep_stanza "$path" "$paragraph"
@@ -232,10 +250,12 @@ apt_parse_paragraph() {
     case ${name,,} in
       types | uris | suites | components | signed-by | enabled) continue ;;
     esac
+
     apt_unsafe_option "$name" && continue
     value=${field[${name,,}]}
     options+="$name: $value"$'\n'
   done
+
   local i
   for type in "${types[@]}"; do
     for ((i = 0; i < ${#suites[@]}; i++)); do
@@ -268,6 +288,7 @@ apt_keep_invalid() {
 
 apt_parse_sources() {
   local path=$1 line paragraph=''
+
   while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line =~ ^[[:space:]]*$ ]]; then
       [[ -z $paragraph ]] || apt_parse_paragraph "$path" "${paragraph%$'\n'}"
@@ -276,6 +297,7 @@ apt_parse_sources() {
       paragraph+=$line$'\n'
     fi
   done <"$(fs_path "$path")"
+
   [[ -z $paragraph ]] || apt_parse_paragraph "$path" "${paragraph%$'\n'}"
 }
 
@@ -284,21 +306,27 @@ apt_parse_sources() {
 apt_split_line() {
   local rest=${1%%#*} option name
   local -a list=()
+
   _APT_L_SIGNED=''
   _APT_L_OPTIONS=''
+
   read -r _APT_L_TYPE rest <<<"$rest"
   [[ $_APT_L_TYPE == deb || $_APT_L_TYPE == deb-src ]] || return 1
+
   if [[ $rest == '['* ]]; then
     [[ $rest == *']'* ]] || return 1
     option=${rest#'['}
     read -r -a list <<<"${option%%']'*}"
     rest=${rest#*']'}
   fi
+
   read -r _APT_L_URI _APT_L_SUITE _APT_L_COMPS <<<"$rest"
+
   for option in ${list[@]+"${list[@]}"}; do
     # An option may add to or remove from a default with "+=" and "-=".
     name=${option%%=*}
     name=${name%[-+]}
+
     if [[ $name == signed-by ]]; then
       _APT_L_SIGNED=${option#*=}
     elif ! apt_unsafe_option "$name"; then
@@ -316,15 +344,18 @@ apt_classify_line() {
 # for an entry that is not official, and 2 when the line is not an entry.
 apt_parse_line() {
   local path=$1 status=0
+
   apt_split_line "$2" || return 2
   apt_classify_line || status=$?
   ((status == 1)) || _APT_CURRENT+=("$_APT_L_URI $_APT_L_SUITE")
+
   if ((status != 0)); then
     text_trim "$2"
     apt_list "$path" kept "$_TEXT_TRIMMED"
     ((status != 2)) || _APT_LOOKALIKES+=("$_APT_L_URI $_APT_L_SUITE")
     return 1
   fi
+
   text_trim "$2"
   apt_list "$path" official "$_TEXT_TRIMMED"
   apt_add_entry "$path" "$_APT_L_TYPE" "$_APT_L_URI" "$_APT_L_SUITE" "$_APT_L_COMPS" \
@@ -343,10 +374,12 @@ apt_disabled_entry() {
 # kept.
 apt_parse_list() {
   local path=$1 line comments='' comment='^[[:space:]]*#' status
+
   while IFS= read -r line || [[ -n $line ]]; do
     case $line in
       '# Managed by mirrorctl'*) continue ;;
     esac
+
     if [[ $line =~ $comment ]]; then
       if apt_disabled_entry "$line"; then
         comments=''
@@ -355,6 +388,7 @@ apt_parse_list() {
       fi
       continue
     fi
+
     if [[ $line =~ ^[[:space:]]*$ ]]; then
       apt_keep "$path" "$comments$line"$'\n'
     else
@@ -368,8 +402,10 @@ apt_parse_list() {
           ;;
       esac
     fi
+
     comments=''
   done <"$(fs_path "$path")"
+
   apt_keep "$path" "$comments"
 }
 
@@ -377,11 +413,13 @@ apt_parse_list() {
 # entries.
 apt_read_file() {
   local path=$1 before=${#_APT_E_FILE[@]}
+
   _APT_KEPT[$path]=''
   case $path in
     *.list) apt_parse_list "$path" ;;
     *.sources) apt_parse_sources "$path" ;;
   esac
+
   if ((${#_APT_E_FILE[@]} > before)) || [[ -n ${_APT_DIRTY[$path]-} ]]; then
     _APT_FILES+=("$path")
   fi
@@ -434,11 +472,13 @@ backend_apt_has_official() {
 # Prints the active entries below the name of their file.
 backend_apt_status() {
   local i file=''
+
   for ((i = 0; i < ${#_APT_LIST_FILE[@]}; i++)); do
     if [[ ${_APT_LIST_FILE[i]} != "$file" ]]; then
       file=${_APT_LIST_FILE[i]}
       printf '%s\n' "$file"
     fi
+
     printf '  %s\n' "${_APT_LIST_LINE[i]}"
   done
 }
@@ -448,10 +488,12 @@ backend_apt_status() {
 # list of mirrors.
 backend_apt_current() {
   local entry uri suite addresses url
+
   for entry in ${_APT_CURRENT[@]+"${_APT_CURRENT[@]}"}; do
     read -r uri suite <<<"$entry"
     addresses=$uri
     [[ $uri != mirror+file:* ]] || addresses=$(apt_mirror_list "$uri") || continue
+
     while IFS= read -r url; do
       printf 'direct %s %s\n' "$url" "$suite"
     done <<<"$addresses"
@@ -466,15 +508,18 @@ backend_apt_current() {
 apt_target_uri() {
   local kind=$1 tree
   tree=$("distro_${_MC_OS_ID}_tree" "$kind" "$2")
+
   if [[ $kind == security && -n $_MC_OPT_SECURITY && $_MC_OPT_SECURITY != official ]]; then
     printf '%s' "$_MC_OPT_SECURITY"
     return
   fi
+
   if [[ $_MC_TARGET_KIND != official && ($kind != security || $_MC_OPT_SECURITY != official) ]]; then
     target_tree_url "$tree" && return 0
     [[ $kind == security || $_MC_TARGET_KIND == url ]] ||
       die "$_MC_EXIT_PRECHECK" "Mirror $_MC_TARGET_ID does not carry $tree"
   fi
+
   "distro_${_MC_OS_ID}_official_url" "$tree" "$kind"
 }
 
@@ -495,20 +540,24 @@ apt_union() {
 apt_merge_records() {
   local path=$1 i key r
   local -A index=()
+
   _APT_R_TYPE=()
   _APT_R_URI=()
   _APT_R_SUITE=()
   _APT_R_COMPS=()
   _APT_R_SIGNED=()
   _APT_R_OPTIONS=()
+
   for ((i = 0; i < ${#_APT_E_FILE[@]}; i++)); do
     [[ ${_APT_E_FILE[i]} == "$path" ]] || continue
     key="${_APT_E_TYPE[i]}|${_APT_E_NEW_URI[i]}|${_APT_E_SUITE[i]}|${_APT_E_SIGNED[i]}|${_APT_E_OPTIONS[i]}"
+
     if [[ -n ${index[$key]+set} ]]; then
       r=${index[$key]}
       _APT_R_COMPS[r]=$(apt_union "${_APT_R_COMPS[r]}" "${_APT_E_COMPS[i]}")
       continue
     fi
+
     index[$key]=${#_APT_R_TYPE[@]}
     _APT_R_TYPE+=("${_APT_E_TYPE[i]}")
     _APT_R_URI+=("${_APT_E_NEW_URI[i]}")
@@ -552,6 +601,7 @@ apt_render_sources() {
   local r s g key
   local -A pair=() group=()
   local -a pair_record=() pair_types=() group_pair=() group_suites=()
+
   for ((r = 0; r < ${#_APT_R_TYPE[@]}; r++)); do
     key="${_APT_R_URI[r]}|${_APT_R_SUITE[r]}|${_APT_R_COMPS[r]}|${_APT_R_SIGNED[r]}|${_APT_R_OPTIONS[r]}"
     if [[ -n ${pair[$key]+set} ]]; then
@@ -563,6 +613,7 @@ apt_render_sources() {
       pair_types+=("${_APT_R_TYPE[r]}")
     fi
   done
+
   for ((s = 0; s < ${#pair_record[@]}; s++)); do
     r=${pair_record[s]}
     key="${pair_types[s]}|${_APT_R_URI[r]}|${_APT_R_COMPS[r]}|${_APT_R_SIGNED[r]}|${_APT_R_OPTIONS[r]}"
@@ -575,9 +626,11 @@ apt_render_sources() {
       group_suites+=("${_APT_R_SUITE[r]}")
     fi
   done
+
   for ((g = 0; g < ${#group_pair[@]}; g++)); do
     s=${group_pair[g]}
     r=${pair_record[s]}
+
     ((g == 0)) || printf '\n'
     render "$(tpl_apt_stanza)" "TYPES=${pair_types[s]}" "URI=${_APT_R_URI[r]}" \
       "SUITES=${group_suites[g]}" "COMPONENTS=${_APT_R_COMPS[r]}" \
@@ -601,6 +654,7 @@ apt_render_file() {
 # installation, in the file where the release puts them.
 apt_reset_entries() {
   local kind suite components tree path listed=no
+
   _APT_E_FILE=()
   _APT_E_TYPE=()
   _APT_E_URI=()
@@ -609,15 +663,18 @@ apt_reset_entries() {
   _APT_E_KIND=()
   _APT_E_SIGNED=()
   _APT_E_OPTIONS=()
+
   while read -r kind suite components; do
     tree=$("distro_${_MC_OS_ID}_tree" "$kind" '')
     apt_add_entry "$_MC_APT_DEFAULT_FILE" deb \
       "$("distro_${_MC_OS_ID}_official_url" "$tree" "$kind")" \
       "$suite" "$components" "$kind" '' ''
   done < <("distro_${_MC_OS_ID}_default_entries")
+
   for path in ${_APT_FILES[@]+"${_APT_FILES[@]}"}; do
     [[ $path != "$_MC_APT_DEFAULT_FILE" ]] || listed=yes
   done
+
   [[ $listed == yes ]] || _APT_FILES+=("$_MC_APT_DEFAULT_FILE")
 }
 
@@ -643,7 +700,9 @@ TPL
 # does not cover changing the settings of another program.
 apt_plan_cloud_init() {
   local file prefix=${_MC_ROOT%/} line
+
   [[ -f $(fs_path /etc/cloud/cloud.cfg) ]] || return 0
+
   for file in "$prefix"/etc/cloud/cloud.cfg "$prefix"/etc/cloud/cloud.cfg.d/*.cfg; do
     [[ -f $file ]] || continue
     while IFS= read -r line || [[ -n $line ]]; do
@@ -653,10 +712,12 @@ apt_plan_cloud_init() {
       return 0
     done <"$file"
   done
+
   log_warn "cloud-init may replace the apt sources when a new instance first boots"
   if [[ $_MC_OPT_DRY_RUN == yes || $_MC_OPT_YES == yes || ! -d $(fs_path /etc/cloud/cloud.cfg.d) ]]; then
     return 0
   fi
+
   if ui_confirm "Also tell cloud-init to keep these sources?"; then
     plan_write /etc/cloud/cloud.cfg.d/99-mirrorctl-preserve-apt.cfg "$(tpl_apt_cloud_init)"$'\n'
   fi
@@ -666,19 +727,23 @@ apt_plan_cloud_init() {
 # checks that it serves the entry.
 backend_apt_resolve() {
   local i
+
   [[ $_MC_OPT_RESET != yes ]] || apt_reset_entries
+
   _APT_E_NEW_URI=()
   for ((i = 0; i < ${#_APT_E_FILE[@]}; i++)); do
     ! url_split "${_APT_E_URI[i]}" || [[ -z $_URL_USERINFO ]] ||
       die "$_MC_EXIT_PRECHECK" "The official source on $_URL_HOST carries credentials; they would be sent to another host"
     _APT_E_NEW_URI+=("$(apt_target_uri "${_APT_E_KIND[i]}" "${_APT_E_URI[i]}")")
   done
+
   [[ $_MC_ROOT != / ]] || apt_probe
 }
 
 backend_apt_plan() {
   local path managed kept
   local -a managed_files=()
+
   for path in ${_APT_FILES[@]+"${_APT_FILES[@]}"}; do
     kept=$(text_squeeze "${_APT_KEPT[$path]-}")
     if apt_has_entries "$path"; then
@@ -692,6 +757,7 @@ backend_apt_plan() {
       plan_write "$path" "${kept:+$kept$'\n'}"
     fi
   done
+
   # Only these files are tried and verified.
   _APT_FILES=(${managed_files[@]+"${managed_files[@]}"})
   plan_is_empty || apt_plan_cloud_init
@@ -704,7 +770,9 @@ backend_apt_plan() {
 apt_update() {
   local log=$1 line
   shift
+
   apt-get update -o APT::Update::Error-Mode=any "$@" >"$log" 2>&1 || return 1
+
   # apt before 2.0 ignores Error-Mode and only warns about failed downloads.
   while IFS= read -r line; do
     case $line in
@@ -739,16 +807,19 @@ apt_write_managed() {
 # user _apt downloads, so the lists and the cache are where it can reach them.
 backend_apt_trial() {
   local dir=$_MC_STAGE/trial state
+
   plan_share || return 1
   state=$_MC_SHARE/apt
   mkdir -p "$state/lists/partial" "$state/cache/archives/partial"
   chown _apt "$state/lists/partial" "$state/cache/archives/partial" 2>/dev/null || true # a system may lack the user
+
   apt_write_managed "$dir/sources"
   apt_update "$dir/update.log" \
     -o "Dir::Etc::sourcelist=$dir/empty.list" \
     -o "Dir::Etc::sourceparts=$dir/sources" \
     -o "Dir::State::lists=$state/lists" \
     -o "Dir::Cache=$state/cache" && return 0
+
   apt_show_failure "$dir/update.log"
   return 1
 }
@@ -757,11 +828,13 @@ backend_apt_trial() {
 # alone, so that a broken third-party source cannot cause a rollback.
 backend_apt_verify() {
   local dir=$_MC_STAGE/verify
+
   apt_write_managed "$dir/sources"
   apt_update "$dir/update.log" \
     -o "Dir::Etc::sourcelist=$dir/empty.list" \
     -o "Dir::Etc::sourceparts=$dir/sources" \
     -o APT::Get::List-Cleanup=0 && return 0
+
   apt_show_failure "$dir/update.log"
   return 1
 }

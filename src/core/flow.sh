@@ -29,13 +29,16 @@ _MC_CHANGE_MARK=''
 flow_on_exit() {
   local status=$?
   trap - EXIT
+
   # Nothing may cut the rollback short: neither another signal nor a message that
   # cannot be written because the terminal is gone.
   trap '' HUP INT TERM PIPE
   set +e
   ((status != 130)) || [[ -z $_MC_INTERRUPT_MARK ]] || : >"$_MC_INTERRUPT_MARK"
+
   if [[ $_MC_TXN == writing ]]; then
     log_warn "Restoring the previous configuration"
+
     if backup_revert "$_MC_BACKUP_DIR"; then
       # The backup records no change any more, and restore would take it for the
       # latest one.
@@ -49,6 +52,7 @@ flow_on_exit() {
       _MC_BACKUP_COPY=''
     fi
   fi
+
   backup_drop_copy
   plan_cleanup
   exit "$status"
@@ -84,16 +88,20 @@ flow_review() {
     log_info "Nothing was changed."
     return 1
   fi
+
   # With the consent already given, nobody decides anything by the differences.
   if [[ $_MC_OPT_YES == yes && $_MC_OPT_DRY_RUN == no ]]; then
     plan_list
     return 0
   fi
+
   plan_show
+
   if [[ $_MC_OPT_DRY_RUN == yes ]]; then
     log_info "Dry run: nothing was changed."
     return 1
   fi
+
   if ! ui_confirm "Apply these changes?"; then
     log_info "Nothing was changed."
     return 1
@@ -112,12 +120,14 @@ flow_status() {
 # Colors the report of a backend: file names and the label of each entry.
 flow_paint_status() {
   local line
+
   while IFS= read -r line; do
     case $line in
       /*) line=$_MC_C_BOLD$line$_MC_C_OFF ;;
       '  official'*) line="  ${_MC_C_GREEN}official$_MC_C_OFF${line#  official}" ;;
       '  kept'*) line="  ${_MC_C_YELLOW}kept$_MC_C_OFF${line#  kept}" ;;
     esac
+
     printf '%s\n' "$line"
   done
 }
@@ -142,35 +152,43 @@ flow_try_mirror() {
 # and the next one is tried; the run ends when none does.
 flow_choose_mirror() {
   local id status log=$_MC_STAGE/choose.log
+
   log_step "Choosing the fastest mirror"
   location_detect
   log_info "$(location_describe)"
   survey_select near
   survey_without_china
+
   _MC_LATENCY_WAIT=$_MC_AUTO_LATENCY_WAIT
   survey_check ''
   _MC_LATENCY_WAIT=''
+
   survey_answered
   ((${#_MC_SURVEY_IDS[@]} > 0)) ||
     die "$_MC_EXIT_PRECHECK" "No mirror of the catalog answers for this system; the system was not changed"
   survey_by_speed
+
   # The trials run in subshells, which could not tell where this directory is.
   plan_share || die "$_MC_EXIT_PRECHECK" "Cannot create a temporary directory"
+
   for id in "${_MC_SURVEY_IDS[@]}"; do
     log_step "Testing the new configuration with $id"
     status=0
     (flow_try_mirror "$id") >/dev/null 2>"$log" || status=$?
+
     if ((status == 0)); then
       _MC_TARGET_KIND=mirror
       _MC_TARGET_ID=$id
       _MC_TRIAL_PASSED=yes
       return 0
     fi
+
     # An interrupt ends the run, and no other mirror is tried.
     ((status < 128)) || exit "$status"
     log_warn "$id cannot be used"
     log_excerpt "$log"
   done
+
   die "$_MC_EXIT_PRECHECK" "No mirror could be used; the system was not changed"
 }
 
@@ -178,23 +196,29 @@ flow_apply() {
   [[ $_MC_ROOT == / || $_MC_OPT_DRY_RUN == yes ]] ||
     cli_reject "--root only inspects; use it with status or --dry-run"
   target_init
+
   # Told now, rather than after probing mirrors or trying the new sources.
   preflight apply
+
   detect_system
   detect_warn_eol
   flow_begin
+
   backend read_state
   backend report_kept
   [[ $_MC_OPT_RESET == yes ]] || backend has_official ||
     die "$_MC_EXIT_PRECHECK" "No official repository entry was found. Name the sources to switch with" \
       "--replace-url <url>, or rebuild the default sources with --reset."
+
   [[ $_MC_TARGET_KIND != auto ]] || flow_choose_mirror
   backend resolve
   backend plan
+
   if plan_is_empty; then
     log_success "No changes needed: the official repositories already use this source."
     return 0
   fi
+
   # A trial runs the package manager and reaches the network, which only makes
   # sense for the running system. The choice of a mirror has tried the sources
   # already.
@@ -204,14 +228,18 @@ flow_apply() {
     log_step "Testing the new configuration"
     backend trial || die "$_MC_EXIT_PRECHECK" "The trial failed; the system was not changed"
   fi
+
   flow_review || return 0
   backup_new || die "$_MC_EXIT_PRECHECK" "Cannot write a backup; the system was not changed"
+
   log_step "Writing the new configuration"
   _MC_TXN=writing
   plan_execute || die "$_MC_EXIT_ERROR" "Writing the new configuration failed"
+
   log_step "Verifying"
   backend verify || die "$_MC_EXIT_ERROR" "Verification failed"
   _MC_TXN='done'
+
   # Some repositories may use another source, which the messages above name.
   log_success "Done: applied the configuration for ${_MC_TARGET_ID}."
   log_info "Backup: $_MC_BACKUP_DIR (undo with: mirrorctl.sh restore)"

@@ -12,6 +12,7 @@ distro_rocky_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported Rocky Linux release: $_MC_OS_PRETTY (supported: 8 to 10)"
       ;;
   esac
+
   _MC_BACKEND=dnf
   _MC_DNF_COMMAND=dnf
   _MC_DNF_TREE=rocky
@@ -37,6 +38,7 @@ distro_rocky_official_host() {
 distro_rocky_directory() {
   local id=$1 directory=$2 query=$3 type=''
   local list='mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch='
+
   # Since Rocky 9, a variable selects the kind of release in the mirror list.
   [[ ${_MC_OS_VERSION%%.*} == 8 ]] || type=\$rltype
   printf '%s %s %s %s\n' \
@@ -51,6 +53,7 @@ distro_rocky_directory() {
 # Prints "ID FILE PATH OFFICIAL" for every official repository of the release.
 distro_rocky_repos() {
   local entry file directory id
+
   if [[ ${_MC_OS_VERSION%%.*} == 8 ]]; then
     # Rocky 8 splits its repositories into one file per directory.
     for entry in baseos:BaseOS:BaseOS appstream:AppStream:AppStream extras:extras:Extras \
@@ -60,8 +63,10 @@ distro_rocky_repos() {
       distro_rocky_directory "$id" "$directory" "${directory/#plus/rockyplus}" \
         "Rocky-$file.repo" Rocky-Debuginfo.repo Rocky-Sources.repo
     done
+
     return 0
   fi
+
   for entry in rocky:BaseOS rocky:AppStream rocky:CRB rocky-addons:HighAvailability \
     rocky-addons:ResilientStorage rocky-addons:NFV rocky-addons:RT rocky-addons:SAP \
     rocky-addons:SAPHANA rocky-extras:extras rocky-extras:plus rocky-security:security \

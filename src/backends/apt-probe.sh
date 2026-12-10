@@ -27,6 +27,7 @@ apt_release() {
 apt_architectures() {
   local i=$1 setting arch named=''
   local -a tokens=() archs=()
+
   if [[ ${_APT_E_FILE[i]} == *.sources ]]; then
     while IFS= read -r setting; do
       [[ ${setting,,} != architectures:* ]] || named=${setting#*:}
@@ -37,8 +38,10 @@ apt_architectures() {
       [[ $setting != arch=* ]] || named=${setting#*=}
     done
   fi
+
   read -r -a archs <<<"${named//,/ }"
   ((${#archs[@]} > 0)) || archs=("$_MC_ARCH")
+
   _APT_ARCHS=()
   for arch in "${archs[@]}"; do
     # Packages for all architectures are listed in the other indices too.
@@ -52,9 +55,11 @@ apt_architectures() {
 apt_check_indices() {
   local i=$1 url=${2%/} suite component arch path
   local -a components=()
+
   suite=${_APT_E_SUITE[i]}
   read -r -a components <<<"${_APT_E_COMPS[i]}"
   apt_architectures "$i"
+
   for arch in ${_APT_ARCHS[@]+"${_APT_ARCHS[@]}"}; do
     for component in "${components[@]}"; do
       path=$url/dists/$suite/$component/binary-$arch/Packages
@@ -69,12 +74,14 @@ apt_check_indices() {
 # since the epoch; fails when the file does not have the field.
 apt_release_time() {
   local line
+
   while IFS= read -r line; do
     if [[ $line == "$2: "* ]]; then
       date -u -d "${line#"$2: "}" +%s 2>/dev/null
       return
     fi
   done <"$1"
+
   return 1
 }
 
@@ -87,11 +94,14 @@ backend_apt_published() {
 # validity period has ended, which an archive no longer renews.
 apt_accept_expired() {
   local i=$1 until
+
   until=$(apt_release_time "$_APT_RELEASE" Valid-Until) || return 0
   ((until < $(date -u +%s))) || return 0
+
   [[ -n ${_APT_EXPIRED[${_APT_E_SUITE[i]}]+set} ]] ||
     log_warn "The archived release of ${_APT_E_SUITE[i]} has expired; apt is told to use it anyway"
   _APT_EXPIRED[${_APT_E_SUITE[i]}]=yes
+
   if [[ ${_APT_E_FILE[i]} == *.sources ]]; then
     _APT_E_OPTIONS[i]+="Check-Valid-Until: no"$'\n'
   else
@@ -115,12 +125,15 @@ apt_lags() {
 # updates on the official source in that case unless their address was chosen.
 apt_check_freshness() {
   local i=$1 url suite kind official
+
   url=${_APT_E_NEW_URI[i]}
   suite=${_APT_E_SUITE[i]}
   kind=${_APT_E_KIND[i]}
   official=$("distro_${_MC_OS_ID}_official_url" "$("distro_${_MC_OS_ID}_tree" "$kind" "$url")" "$kind")
+
   [[ ${url%/} != "${official%/}" ]] || return 0
   apt_lags "$url" "$official" "$suite" || return 0
+
   if [[ $kind == security && -z $_MC_OPT_SECURITY ]]; then
     [[ -n ${_APT_LAGGING[$suite]+set} ]] ||
       log_warn "$url lags behind for $suite; security updates stay on $official"
@@ -129,6 +142,7 @@ apt_check_freshness() {
     [[ -n ${_APT_LAGGING[$suite]+set} ]] ||
       log_warn "$url lags behind the official source for $suite"
   fi
+
   _APT_LAGGING[$suite]=yes
 }
 
@@ -136,17 +150,21 @@ apt_check_freshness() {
 # its suite, moving it to the archive of the distribution when the suite is gone.
 apt_probe_entry() {
   local i=$1 url suite archive
+
   url=${_APT_E_NEW_URI[i]}
   suite=${_APT_E_SUITE[i]}
+
   if ! apt_release "$url" "$suite"; then
     case $_MC_NET_ERROR in
       unreachable) die "$_MC_EXIT_PRECHECK" "Cannot reach $url" ;;
       certificate) probe_certificate "$url" ;;
     esac
+
     archive=$("distro_${_MC_OS_ID}_archive_url" "$("distro_${_MC_OS_ID}_tree" "${_APT_E_KIND[i]}" "$url")")
     if [[ -z $archive ]] || ! apt_release "$archive" "$suite"; then
       die "$_MC_EXIT_PRECHECK" "$url does not provide the suite $suite"
     fi
+
     [[ -n ${_APT_MOVED[$suite]+set} ]] ||
       log_warn "$url does not provide the suite $suite; using the archive $archive"
     _APT_MOVED[$suite]=yes
@@ -157,6 +175,7 @@ apt_probe_entry() {
     apt_check_freshness "$i"
     url=${_APT_E_NEW_URI[i]}
   fi
+
   [[ ${_APT_E_TYPE[i]} != deb ]] || apt_check_indices "$i" "$url"
 }
 

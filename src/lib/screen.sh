@@ -42,17 +42,21 @@ _PAGER_TEXT=''
 # Starts a frame with the title bar, the banner, the headline, and the note.
 screen_header() {
   local left=" $_SCREEN_TITLE" right="  $_SCREEN_CONTEXT " width i
+
   term_frame_begin
   width=$((_TERM_COLS - ${#left}))
   if ((width > ${#right})); then
     printf -v right '%*s' "$width" "$right"
   fi
+
   term_fit "$left$right" "$_TERM_COLS"
   term_row "$_TERM_S_TITLE$_TERM_FIT$_TERM_S_OFF"
   term_row
+
   for ((i = 0; i < ${#_SCREEN_BANNER[@]}; i++)); do
     term_row "${_SCREEN_BANNER[i]}"
   done
+
   term_fit "$_SCREEN_HEADLINE" $((_TERM_COLS - 3))
   term_row "   $_TERM_S_BOLD$_SCREEN_HEADLINE_STYLE$_TERM_FIT$_TERM_S_OFF"
   term_fit "$_SCREEN_NOTE" $((_TERM_COLS - 3))
@@ -63,12 +67,15 @@ screen_header() {
 # screen is cut off, as the terminal does not wrap.
 screen_footer() {
   local i line=' '
+
   for ((i = 0; i + 1 < ${#_SCREEN_HINTS[@]}; i += 2)); do
     line+="$_TERM_S_KEY${_SCREEN_HINTS[i]}$_TERM_S_OFF ${_SCREEN_HINTS[i + 1]}   "
   done
+
   while ((_TERM_DRAWN < _TERM_ROWS - 1)); do
     term_row
   done
+
   term_row "$line"
 }
 
@@ -96,12 +103,14 @@ screen_wait() {
 # the direction of STEP; fails when there is none.
 list_step() {
   local i
+
   for ((i = $1 + $2; i >= 0 && i < ${#_LIST_ITEMS[@]}; i += $2)); do
     if ((_LIST_ITEMS[i])); then
       printf '%s' "$i"
       return 0
     fi
   done
+
   return 1
 }
 
@@ -118,12 +127,15 @@ list_move() {
 # is called as "RENDERER INDEX" and DETAIL, when not empty, as "DETAIL INDEX".
 list_draw() {
   local renderer=$1 detail=$2 visible=$3 i total=${#_LIST_ITEMS[@]}
+
   screen_header
+
   if ((_LIST_TOP > 0)); then
     term_row "$_TERM_S_DIM   more above$_TERM_S_OFF"
   else
     term_row
   fi
+
   for ((i = _LIST_TOP; i < _LIST_TOP + visible && i < total; i++)); do
     "$renderer" "$i"
     if ((i == _LIST_CURSOR)); then
@@ -133,14 +145,17 @@ list_draw() {
       term_row "   $_ROW_STYLED"
     fi
   done
+
   if ((_LIST_TOP + visible < total)); then
     term_row "$_TERM_S_DIM   more below$_TERM_S_OFF"
   else
     term_row
   fi
+
   _ROW_STYLED=''
   [[ -z $detail ]] || "$detail" "$_LIST_CURSOR"
   term_row "   $_ROW_STYLED"
+
   screen_footer
   term_frame_end
 }
@@ -150,23 +165,29 @@ list_draw() {
 # called before each frame to fit _SCREEN_BANNER to the size of the screen.
 screen_list() {
   local visible
+
   ((_LIST_CURSOR < ${#_LIST_ITEMS[@]})) || _LIST_CURSOR=0
   ((_LIST_ITEMS[_LIST_CURSOR])) || list_move 1 1
   _LIST_TOP=0
   term_size
+
   while true; do
     [[ -z $3 ]] || "$3"
+
     # The header takes four rows besides the banner, and four more follow the
     # list.
     visible=$((_TERM_ROWS - 8 - ${#_SCREEN_BANNER[@]}))
     ((_LIST_CURSOR >= _LIST_TOP)) || _LIST_TOP=$_LIST_CURSOR
     ((_LIST_CURSOR < _LIST_TOP + visible)) || _LIST_TOP=$((_LIST_CURSOR - visible + 1))
+
     # A heading right above the first row belongs on the screen with it.
     if ((_LIST_TOP > 0 && _LIST_TOP == _LIST_CURSOR)) && ((! _LIST_ITEMS[_LIST_TOP - 1])); then
       _LIST_TOP=$((_LIST_TOP - 1))
     fi
+
     ! screen_fits || list_draw "$1" "$2" "$visible"
     screen_wait
+
     case $_TERM_KEY in
       '') ;; # only the size changed
       up | k) list_move -1 1 ;;
@@ -187,8 +208,10 @@ screen_list() {
 # lines of at most WIDTH characters; the lines after the first are indented.
 screen_wrap() {
   local text=$1 width=$2 piece word_end='^(.*[^ ]) +[^ ]*$'
+
   text=${text//$'\t'/    }
   text=${text//[[:cntrl:]]/}
+
   while ((${#text} > width)); do
     piece=${text:0:width+1}
     if [[ $piece =~ $word_end ]]; then
@@ -196,12 +219,14 @@ screen_wrap() {
     else
       piece=${text:0:width}
     fi
+
     _PAGER_LINES+=("$piece")
     text=${text:${#piece}}
     text=${text#"${text%%[! ]*}"}
     [[ -n $text ]] || return 0
     text="  $text"
   done
+
   _PAGER_LINES+=("$text")
 }
 
@@ -228,17 +253,21 @@ pager_line() {
 # bottom side holds COUNTER.
 pager_frame() {
   local i side=$_TERM_S_DIM$_TERM_G_SIDE$_TERM_S_OFF
+
   term_rule $((_TERM_COLS - 4))
   term_row " $_TERM_S_DIM$_TERM_G_TOP_LEFT$_TERM_RULE$_TERM_G_TOP_RIGHT$_TERM_S_OFF"
+
   for ((i = _PAGER_TOP; i < _PAGER_TOP + $2; i++)); do
     _ROW_STYLED=''
     _PAGER_TEXT=''
     ((i >= ${#_PAGER_LINES[@]})) || pager_line "$1" "$i"
+
     term_fit "$_PAGER_TEXT" $((_TERM_COLS - 6))
     # The right side is put at its column, as text beyond ASCII can take fewer
     # columns than it has bytes.
     term_row " $side $_ROW_STYLED$_TERM_FIT$_TERM_S_OFF "$'\e[K\e['"$((_TERM_COLS - 1))G$side"
   done
+
   # A piece of the side comes before the counter, which has a blank around it.
   term_rule $((_TERM_COLS - 7 - ${#3}))
   term_row " $_TERM_S_DIM$_TERM_G_BOTTOM_LEFT$_TERM_G_RULE $3 $_TERM_RULE$_TERM_G_BOTTOM_RIGHT$_TERM_S_OFF"
@@ -248,13 +277,16 @@ pager_frame() {
 # called as "STYLE LINE INDEX" and sets _ROW_STYLED to the style of that line.
 pager_draw() {
   local style=$1 visible i end counter total=${#_PAGER_LINES[@]}
+
   visible=$(pager_height)
   ((_PAGER_TOP <= total - visible)) || _PAGER_TOP=$((total - visible))
   ((_PAGER_TOP >= 0)) || _PAGER_TOP=0
   end=$((_PAGER_TOP + visible < total ? _PAGER_TOP + visible : total))
   counter="lines $((total > 0 ? _PAGER_TOP + 1 : 0))-$end of $total"
+
   screen_header
   term_row
+
   if [[ $_PAGER_FRAMED == yes ]]; then
     pager_frame "$style" "$visible" "$counter"
   else
@@ -262,11 +294,14 @@ pager_draw() {
       pager_line "$style" "$i"
       term_row " $_ROW_STYLED${_PAGER_TEXT:0:_TERM_COLS-2}$_TERM_S_OFF"
     done
+
     while ((_TERM_DRAWN < _TERM_ROWS - 2)); do
       term_row
     done
+
     term_row "$_TERM_S_DIM $counter$_TERM_S_OFF"
   fi
+
   screen_footer
   term_frame_end
 }
@@ -276,12 +311,15 @@ pager_draw() {
 # called before each frame to fit the lines to the size of the screen.
 screen_pager() {
   local visible
+
   term_size
+
   while true; do
     [[ -z $2 ]] || "$2"
     ! screen_fits || pager_draw "$1"
     visible=$(pager_height)
     screen_wait
+
     case $_TERM_KEY in
       '') ;; # only the size changed
       up | k) _PAGER_TOP=$((_PAGER_TOP - 1)) ;;

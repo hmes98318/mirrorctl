@@ -28,19 +28,23 @@ region() {
 # Prints the name of the time zone, such as Asia/Taipei; nothing when unknown.
 location_time_zone() {
   local zone='' target line file
+
   # TZ describes the running system only. A value without a slash is a rule, such
   # as "UTC0", rather than the name of a place.
   if [[ $_MC_ROOT == / && ${TZ:-} == */* ]]; then
     zone=${TZ#:}
   fi
+
   if [[ -z $zone ]]; then
     target=$(readlink "$(fs_path /etc/localtime)" 2>/dev/null) || target=''
     [[ $target != *zoneinfo/* ]] || zone=$target
   fi
+
   file=$(fs_path /etc/timezone)
   if [[ -z $zone && -f $file ]]; then
     read -r zone <"$file" || true # the line may lack its newline
   fi
+
   file=$(fs_path /etc/sysconfig/clock)
   if [[ -z $zone && -f $file ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
@@ -48,9 +52,11 @@ location_time_zone() {
     done <"$file"
     zone=${zone//\"/}
   fi
+
   zone=${zone##*zoneinfo/}
   zone=${zone#posix/}
   zone=${zone#right/}
+
   # Only the characters of zone names, because the value is looked up and shown.
   [[ $zone =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ ]] || return 0
   printf '%s' "$zone"
@@ -74,15 +80,18 @@ location_zone_country() {
 # mirrors of no country, or the code when the table lacks it.
 location_country_name() {
   local rest
+
   if [[ $1 == "$_MC_WORLDWIDE" ]]; then
     printf Worldwide
     return
   fi
+
   location_load_table
   if [[ $_MC_ZONE_TABLE != *$'\n'"country $1 "* ]]; then
     printf '%s' "$1"
     return
   fi
+
   rest=${_MC_ZONE_TABLE#*$'\n'"country $1 "}
   printf '%s' "${rest%%$'\n'*}"
 }

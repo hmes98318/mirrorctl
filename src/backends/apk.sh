@@ -42,24 +42,30 @@ _APK_LIST_LINE=()
 # for every other address.
 apk_classify() {
   local url=$1 names=$2 branch repository='' kind=official name
+
   # Variables of apk 3 are not expanded.
   [[ $url != *'$'* ]] || return 1
   url_split "$url" || return 1
   [[ $_URL_SCHEME == http || $_URL_SCHEME == https || $_URL_SCHEME == ftp ]] || return 1
+
   while [[ $url == */ ]]; do
     url=${url%/}
   done
+
   if [[ -z $names ]]; then
     repository=/${url##*/}
     url=${url%/*}
     names=${repository#/}
   fi
+
   for name in $names; do
     text_contains_word 'main community testing' "$name" || return 1
   done
+
   branch=${url##*/}
   [[ $branch =~ ^(v[0-9]+[.][0-9]+|edge|latest-stable)$ ]] || return 1
   url=${url%/*}
+
   # Other distributions use the same branch names, so the tree decides.
   if ! target_replaces "$1"; then
     url_split "$url" || return 1
@@ -68,6 +74,7 @@ apk_classify() {
       kind=lookalike
     fi
   fi
+
   printf '%s %s %s' "$kind" "$url" "$branch$repository"
 }
 
@@ -88,23 +95,28 @@ apk_add() {
 apk_read_line() {
   local rest=$2 state='' type='' tag='' url='' names='' found kind=other tree='' below='' i=0
   local -a words=()
+
   if [[ $rest =~ ^[[:space:]]*#[[:space:]]*(.*)$ ]]; then
     state='#'
     rest=${BASH_REMATCH[1]}
   fi
+
   read -r -a words <<<"$rest"
   if ((${#words[@]} > 0)); then
     if [[ ${words[i]} == v[23] ]]; then
       type="${words[i]} "
       i=$((i + 1))
     fi
+
     if [[ ${words[i]-} == @* ]]; then
       tag="${words[i]} "
       i=$((i + 1))
     fi
+
     url=${words[i]-}
     names=${words[*]:i+1}
   fi
+
   if found=$(apk_classify "$url" "$names"); then
     read -r kind tree below <<<"$found"
   fi
@@ -119,12 +131,14 @@ apk_read_line() {
 # status report.
 apk_list() {
   local label=kept state=enabled line
+
   [[ $2 != official ]] || label=official
   if [[ -n $3 ]]; then
     # Of the commented lines only official repositories mean something.
     [[ $2 == official ]] || return 0
     state=disabled
   fi
+
   [[ -n $4 ]] || return 0
   _APK_LIST_FILE+=("$1")
   printf -v line '%-8s  %-8s  %s' "$label" "$state" "$4"
@@ -133,9 +147,11 @@ apk_list() {
 
 backend_apk_read_state() {
   local prefix=${_MC_ROOT%/} file line
+
   for file in "$prefix$_APK_MAIN" "$prefix"/etc/apk/repositories.d/*.list; do
     [[ -f $file ]] || continue
     _APK_FILES+=("${file#"$prefix"}")
+
     while IFS= read -r line || [[ -n $line ]]; do
       # An earlier run wrote this one.
       [[ $line != '# Managed by mirrorctl'* ]] || continue
@@ -165,11 +181,13 @@ backend_apk_has_official() {
 # Prints the repositories below the name of their file.
 backend_apk_status() {
   local i file=''
+
   for ((i = 0; i < ${#_APK_LIST_FILE[@]}; i++)); do
     if [[ ${_APK_LIST_FILE[i]} != "$file" ]]; then
       file=${_APK_LIST_FILE[i]}
       printf '%s\n' "$file"
     fi
+
     printf '  %s\n' "${_APK_LIST_LINE[i]}"
   done
 }
@@ -228,6 +246,7 @@ apk_add_default() {
 apk_reset_lines() {
   local i added=no
   local -a read=(${_APK_ORDER[@]+"${_APK_ORDER[@]}"})
+
   _APK_ORDER=()
   for i in ${read[@]+"${read[@]}"} end; do
     if [[ $added == no ]] && { [[ $i == end || ${_APK_FILE[i]} != "$_APK_MAIN" ]] ||
@@ -236,8 +255,10 @@ apk_reset_lines() {
       apk_add_default main
       apk_add_default community
     fi
+
     [[ $i == end || ${_APK_KIND[i]} == official ]] || _APK_ORDER+=("$i")
   done
+
   [[ ${_APK_FILES[0]-} == "$_APK_MAIN" ]] ||
     _APK_FILES=("$_APK_MAIN" ${_APK_FILES[@]+"${_APK_FILES[@]}"})
 }
@@ -246,10 +267,12 @@ apk_reset_lines() {
 # names below a tree, one per component.
 apk_addresses() {
   local name names=${_APK_COMPONENTS[$1]}
+
   if [[ -z $names ]]; then
     printf '%s\n' "${_APK_PATH[$1]}"
     return
   fi
+
   for name in $names; do
     printf '%s/%s\n' "${_APK_PATH[$1]}" "$name"
   done
@@ -267,9 +290,11 @@ apk_check_freshness() {
 # apk_probe_line NUMBER: makes sure the new address of an official line serves it.
 apk_probe_line() {
   local i=$1 address index url file=$_MC_STAGE/index.$1
+
   while IFS= read -r address; do
     index=$address/$_MC_ARCH/APKINDEX.tar.gz
     url=${_APK_URL[i]%/"${_APK_PATH[i]}"}/$index
+
     if ! net_fetch "$url" "$file"; then
       case $_MC_NET_ERROR in
         unreachable) die "$_MC_EXIT_PRECHECK" "Cannot reach $url" ;;
@@ -277,6 +302,7 @@ apk_probe_line() {
       esac
       die "$_MC_EXIT_PRECHECK" "$url is missing"
     fi
+
     [[ $_MC_TARGET_KIND == official ]] || apk_check_freshness "$index" "$file"
   done < <(apk_addresses "$i")
 }
@@ -294,6 +320,7 @@ apk_probe() {
 
 backend_apk_resolve() {
   local i tree
+
   target_refuse_apt_options
   [[ $_MC_OPT_RESET != yes ]] || apk_reset_lines
   tree=$_MC_APK_OFFICIAL_URL
@@ -301,14 +328,18 @@ backend_apk_resolve() {
     tree=$(target_tree_url alpine) ||
       die "$_MC_EXIT_PRECHECK" "Mirror $_MC_TARGET_ID does not carry alpine"
   fi
+
   _APK_URL=()
   for ((i = 0; i < ${#_APK_FILE[@]}; i++)); do
     _APK_URL[i]=''
     [[ ${_APK_KIND[i]} == official ]] || continue
+
     ! url_split "${_APK_TREE[i]}" || [[ -z $_URL_USERINFO ]] ||
       die "$_MC_EXIT_PRECHECK" "The official repository on $_URL_HOST carries credentials; they would be sent to another host"
+
     _APK_URL[i]=$tree/${_APK_PATH[i]}
   done
+
   [[ $_MC_ROOT != / ]] || apk_probe
 }
 
@@ -322,11 +353,13 @@ TPL
 # has its address stays as the user wrote it.
 apk_render_line() {
   local i=$1
+
   if [[ ${_APK_KIND[i]} != official ]] ||
     [[ -n ${_APK_TEXT[i]} && ${_APK_URL[i]} == "${_APK_TREE[i]}/${_APK_PATH[i]}" ]]; then
     printf '%s\n' "${_APK_TEXT[i]}"
     return
   fi
+
   render "$(tpl_apk_line)" "STATE=${_APK_STATE[i]}" "TYPE=${_APK_TYPE[i]}" \
     "TAG=${_APK_TAG[i]}" "URL=${_APK_URL[i]}" "COMPONENTS=${_APK_COMPONENTS[i]}"
 }
@@ -334,23 +367,28 @@ apk_render_line() {
 # apk_plan_file FILE: plans the new content of one file, if any line changes.
 apk_plan_file() {
   local path=$1 i line content='' current='' official=no
+
   for i in ${_APK_ORDER[@]+"${_APK_ORDER[@]}"}; do
     [[ ${_APK_FILE[i]} == "$path" ]] || continue
     line=$(apk_render_line "$i")
     content+=$line$'\n'
     [[ ${_APK_KIND[i]} != official ]] || official=yes
   done
+
   if [[ -f $(fs_path "$path") ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
       [[ $line == '# Managed by mirrorctl'* ]] || current+=$line$'\n'
     done <"$(fs_path "$path")"
   fi
+
   [[ $content != "$current" ]] || return 0
+
   # A file of its own that held nothing but official repositories goes away.
   if [[ -z $content && $path != "$_APK_MAIN" ]]; then
     plan_delete "$path"
     return 0
   fi
+
   [[ $official != yes ]] || content=$(target_header)$'\n'$content
   plan_write "$path" "$content"
 }
@@ -369,15 +407,19 @@ backend_apk_plan() {
 apk_update() {
   local dir=$1 i lines=''
   shift
+
   for i in ${_APK_ORDER[@]+"${_APK_ORDER[@]}"}; do
     [[ ${_APK_KIND[i]} == official && -z ${_APK_STATE[i]} ]] || continue
     lines+=$(apk_render_line "$i")$'\n'
   done
+
   [[ -n $lines ]] || return 0
   mkdir -p "$dir"
   printf '%s' "$lines" >"$dir/repositories"
+
   apk update --repositories-file "$dir/repositories" "$@" </dev/null >"$dir/update.log" 2>&1 &&
     return 0
+
   log_excerpt "$dir/update.log"
   return 1
 }

@@ -29,12 +29,14 @@ dnf5_matches() {
 dnf5_load() {
   local definition=$1 scope=$2 i
   local -a sections=("$definition")
+
   if [[ $scope != definition ]]; then
     for i in ${_DNF5_OVERRIDES[@]+"${_DNF5_OVERRIDES[@]}"}; do
       [[ $scope == effective || ${_REPO_FILE[i]} != "$_DNF5_OWN" ]] || continue
       ! dnf5_matches "${_REPO_ID[definition]}" "${_REPO_ID[i]}" || sections+=("$i")
     done
   fi
+
   repo_entries "${sections[@]}"
 }
 
@@ -53,12 +55,14 @@ dnf5_sources() {
 # Reads the definitions, of which the first one of a repository counts.
 dnf5_read_definitions() {
   local prefix=${_MC_ROOT%/} directory file i
+
   for directory in /etc/yum.repos.d /etc/distro.repos.d /usr/share/dnf5/repos.d; do
     for file in "$prefix$directory"/*.repo; do
       [[ -f $file ]] || continue
       repo_parse "${file#"$prefix"}"
     done
   done
+
   local -a known=()
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     ! text_contains_word "${known[*]-}" "${_REPO_ID[i]}" || continue
@@ -72,6 +76,7 @@ dnf5_read_definitions() {
 dnf5_read_overrides() {
   local prefix=${_MC_ROOT%/} system=/usr/share/dnf5/repos.override.d
   local local=/etc/dnf/repos.override.d name path first=${#_REPO_ID[@]} i file
+
   while IFS= read -r name; do
     path=$local/$name
     [[ -f $prefix$path ]] || path=$system/$name
@@ -79,6 +84,7 @@ dnf5_read_overrides() {
   done < <(for file in "$prefix$system"/*.repo "$prefix$local"/*.repo; do
     [[ ! -f $file ]] || printf '%s\n' "${file##*/}"
   done | sort -u)
+
   for ((i = first; i < ${#_REPO_ID[@]}; i++)); do
     _DNF5_OVERRIDES+=("$i")
   done
@@ -87,12 +93,14 @@ dnf5_read_overrides() {
 # dnf5_find ID: prints the index of the definition of a repository.
 dnf5_find() {
   local i
+
   for i in ${_DNF5_DEFINITIONS[@]+"${_DNF5_DEFINITIONS[@]}"}; do
     [[ ${_REPO_ID[i]} != "$1" ]] || {
       printf '%s' "$i"
       return 0
     }
   done
+
   return 1
 }
 
@@ -100,13 +108,16 @@ dnf5_find() {
 # sources of a definition, which makes it the tool's to switch back.
 dnf5_managed() {
   local i
+
   for i in ${_DNF5_OVERRIDES[@]+"${_DNF5_OVERRIDES[@]}"}; do
     [[ ${_REPO_FILE[i]} == "$_DNF5_OWN" ]] || continue
     dnf5_matches "${_REPO_ID[$1]}" "${_REPO_ID[i]}" || continue
+
     repo_entries "$i"
     dnf5_sources
     [[ -z $_DNF_SOURCES ]] || return 0
   done
+
   return 1
 }
 
@@ -116,9 +127,11 @@ dnf5_managed() {
 dnf5_classify() {
   local given
   ! dnf5_managed "$1" || return 0
+
   dnf5_load "$1" base
   dnf5_sources
   given=$_DNF_SOURCES
+
   dnf5_load "$1" definition
   dnf5_sources
   dnf_classify "$1" "$given" "$_DNF_SOURCES" "$2"
@@ -127,16 +140,19 @@ dnf5_classify() {
 # dnf5_read_repository INDEX: records one repository for the status report.
 dnf5_read_repository() {
   local i=$1 id file line state=enabled label=kept enabled=yes sources
+
   id=${_REPO_ID[i]}
   file=${_REPO_FILE[i]}
   dnf5_load "$i" effective
   dnf5_sources
   sources=$_DNF_SOURCES
   repo_enabled || state=disabled enabled=no
+
   if [[ -n ${_DNF_TABLE[$id]+set} ]] && dnf5_classify "$i" "$enabled"; then
     label=official
     _DNF5_OFFICIAL[i]=yes
   fi
+
   _DNF_LIST_FILE+=("$file")
   printf -v line '%-8s  %-8s  %s  %s' "$label" "$state" "$id" "${sources//$'\n'/ }"
   _DNF_LIST_LINE+=("$line")
@@ -146,15 +162,19 @@ backend_dnf5_read_state() {
   local id file path official i
   local -a order=()
   dnf_load_vars
+
   while read -r id file path official; do
     _DNF_TABLE["$id"]="$file $path $official"
     order+=("$id")
   done < <("distro_${_MC_OS_ID}_repos")
+
   dnf5_read_definitions
   dnf5_read_overrides
+
   for i in ${_DNF5_DEFINITIONS[@]+"${_DNF5_DEFINITIONS[@]}"}; do
     dnf5_read_repository "$i"
   done
+
   # Official repositories are handled in the order of the table.
   for id in "${order[@]}"; do
     i=$(dnf5_find "$id") || continue
@@ -211,6 +231,7 @@ backend_dnf5_published() {
 # tool's own and sets KEY for a repository; fails when there is none.
 dnf5_later_setting() {
   local i
+
   for i in ${_DNF5_OVERRIDES[@]+"${_DNF5_OVERRIDES[@]}"}; do
     [[ ${_REPO_FILE[i]##*/} > ${_DNF5_OWN##*/} ]] || continue
     dnf5_matches "$1" "${_REPO_ID[i]}" || continue
@@ -219,6 +240,7 @@ dnf5_later_setting() {
     printf '%s' "${_REPO_FILE[i]}"
     return 0
   done
+
   return 1
 }
 
@@ -226,10 +248,12 @@ dnf5_later_setting() {
 # repository: the two would fight over them.
 dnf5_check_overrides() {
   local i j key
+
   for i in ${_DNF_E_SECTION[@]+"${_DNF_E_SECTION[@]}"}; do
     for j in ${_DNF5_OVERRIDES[@]+"${_DNF5_OVERRIDES[@]}"}; do
       [[ ${_REPO_FILE[j]} != "$_DNF5_OWN" ]] || continue
       dnf5_matches "${_REPO_ID[i]}" "${_REPO_ID[j]}" || continue
+
       repo_entries "$j"
       for key in baseurl metalink mirrorlist; do
         ! repo_get "$key" ||
@@ -276,6 +300,7 @@ dnf5_key() {
 # repository, for the chosen target and for the official source.
 dnf5_resolve_entry() {
   local k=$1 i id path official base lines
+
   i=${_DNF_E_SECTION[k]}
   id=${_REPO_ID[i]}
   read -r _ path official <<<"${_DNF_TABLE[$id]}"
@@ -311,21 +336,26 @@ dnf5_resolve_entry() {
     ! repo_get mirrorlist || lines+=mirrorlist=$'\n'
     lines+=baseurl=$base/$path
   fi
+
   _DNF_E_SOURCE[k]=$lines
 }
 
 backend_dnf5_resolve() {
   local k i
+
   target_refuse_apt_options
   [[ $_MC_OPT_RESET != yes ]] || dnf5_report_missing
   dnf5_check_overrides
+
   for i in ${_DNF_E_SECTION[@]+"${_DNF_E_SECTION[@]}"}; do
     dnf5_load "$i" base
     dnf_refuse_credentials "${_REPO_ID[i]}" "${_REPO_FILE[i]}"
   done
+
   for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
     dnf5_resolve_entry "$k"
   done
+
   [[ $_MC_ROOT != / ]] || dnf_probe
 }
 
@@ -334,44 +364,54 @@ backend_dnf5_resolve() {
 # that the rest of the system weakens.
 dnf5_override() {
   local k=$1 i id enabled=0 lines unsafe key line later
+
   i=${_DNF_E_SECTION[k]}
   id=${_REPO_ID[i]}
+
   dnf5_load "$i" base
   lines=${_DNF_E_SOURCE[k]}
   ! repo_enabled || enabled=1
   [[ $enabled == "${_DNF_E_ENABLED[k]}" ]] ||
     lines+=${lines:+$'\n'}enabled=${_DNF_E_ENABLED[k]}
+
   unsafe=$(dnf_unsafe_settings)
   if [[ -n $unsafe ]]; then
     log_warn "[$id]: settings that weaken verification are overridden ($unsafe)"
+
     for key in ${unsafe//,/}; do
       case $key in
         gpgkey) line=gpgkey=$(dnf5_key "$i") ;;
         *) line=$key=1 ;;
       esac
+
       lines+=${lines:+$'\n'}$line
     done
   fi
+
   while IFS= read -r line; do
     [[ -n $line ]] || continue
     ! later=$(dnf5_later_setting "$id" "${line%%=*}") ||
       die "$_MC_EXIT_PRECHECK" "$later overrides ${line%%=*} of [$id] after $_DNF5_OWN;" \
         "remove that setting before switching"
   done <<<"$lines"
+
   _DNF5_LINES[k]=$lines
 }
 
 backend_dnf5_plan() {
   local k content='' header
+
   for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
     dnf5_override "$k"
     [[ -z ${_DNF5_LINES[k]} ]] ||
       content+=$'\n'"[${_DNF_E_ID[k]}]"$'\n'${_DNF5_LINES[k]}$'\n'
   done
+
   if [[ -z $content ]]; then
     plan_delete "$_DNF5_OWN"
     return 0
   fi
+
   header=$(target_header)
   # The first section follows the header without a blank line.
   plan_write "$_DNF5_OWN" "$header$content"
@@ -383,16 +423,21 @@ backend_dnf5_plan() {
 # new settings of one repository, one per line. Options take no variables.
 dnf5_trial_options() {
   local k=$1 id key value line
+
   id=${_DNF_E_ID[k]}
   dnf5_load "${_DNF_E_SECTION[k]}" base
+
   for key in metalink mirrorlist baseurl; do
     repo_get "$key" || true # a missing setting reads as empty
     value=$_REPO_FOUND
+
     while IFS= read -r line; do
       [[ $line != "$key="* ]] || value=${line#*=}
     done <<<"${_DNF5_LINES[k]}"
+
     printf -- '--setopt=%s.%s=%s\n' "$id" "$key" "$(repo_expand "${value//$'\n'/ }")"
   done
+
   while IFS= read -r line; do
     case $line in
       '' | metalink=* | mirrorlist=* | baseurl=* | enabled=*) ;;
@@ -416,15 +461,18 @@ dnf5_makecache() {
 backend_dnf5_trial() {
   local dir=$_MC_STAGE/trial ids k line
   local -a options=()
+
   ids=$(dnf_enabled_ids)
   [[ -n $ids ]] || return 0
   mkdir -p "$dir/cache"
+
   for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
     ((_DNF_E_ENABLED[k] == 1)) || continue
     while IFS= read -r line; do
       options+=("$line")
     done < <(dnf5_trial_options "$k")
   done
+
   dnf5_makecache "$dir/makecache.log" "$ids" "${options[@]}" "--setopt=cachedir=$dir/cache"
 }
 

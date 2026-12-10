@@ -70,6 +70,7 @@ cli_value() {
 
 cli_run() {
   local command='' url given=$#
+
   while (($# > 0)); do
     case $1 in
       status | list | test | apply | backups | restore)
@@ -125,8 +126,10 @@ cli_run() {
         ;;
       *) cli_reject "Unknown argument: $1" ;;
     esac
+
     shift
   done
+
   case $command in
     status) flow_status ;;
     list) flow_list ;;
@@ -139,6 +142,7 @@ cli_run() {
         [[ $_MC_OPT_RESET == yes ]] || cli_reject "apply needs --mirror or --reset"
         _MC_OPT_MIRROR=official
       fi
+
       flow_apply
       ;;
     backups) flow_backups ;;
@@ -147,9 +151,11 @@ cli_run() {
       # Scripts that forget the command must not be left waiting for a key.
       ((given == 0)) ||
         cli_reject "Name a command, such as apply; the menu opens only without any argument"
+
       if ! ui_open || ! term_supported; then
         cli_reject "The menu needs a terminal that can move the cursor; give a command instead."
       fi
+
       preflight menu
       menu_run
       ;;

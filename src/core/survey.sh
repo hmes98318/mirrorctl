@@ -46,12 +46,14 @@ survey_supported() {
 survey_tier() {
   local country=${_MC_MIRROR_COUNTRY[$1]} region i
   region=${_MC_REGION_OF[$country]:-}
+
   if [[ -z $_MC_COUNTRY && $country == "$_MC_WORLDWIDE" ]]; then
     _MC_SURVEY_TIER=9
   elif [[ -z $_MC_COUNTRY ]]; then
     for ((i = 0; i < ${#_MC_REGION_IDS[@]}; i++)); do
       [[ $region != "${_MC_REGION_IDS[i]}" ]] || break
     done
+
     _MC_SURVEY_TIER=$((10 + i))
   elif [[ $country == "$_MC_COUNTRY" ]]; then
     _MC_SURVEY_TIER=1
@@ -89,9 +91,11 @@ survey_heading() {
 survey_select() {
   local id located=no
   local -a near=()
+
   survey_supported
   _MC_SURVEY_NARROWED=no
   [[ $1 == near ]] || return 0
+
   for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
     survey_tier "$id"
     case $_MC_SURVEY_TIER in
@@ -102,6 +106,7 @@ survey_select() {
       2) near+=("$id") ;;
     esac
   done
+
   [[ $located == yes ]] || return 0
   ((${#near[@]} == ${#_MC_SURVEY_IDS[@]})) || _MC_SURVEY_NARROWED=yes
   _MC_SURVEY_IDS=("${near[@]}")
@@ -112,11 +117,13 @@ survey_select() {
 survey_filter() {
   local id
   local -a kept=()
+
   for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
     [[ -z $1 || ${_MC_MIRROR_COUNTRY[$id]} == "$1" ]] || continue
     [[ -z $2 || ${_MC_MIRROR_KIND[$id]} == "$2" ]] || continue
     kept+=("$id")
   done
+
   _MC_SURVEY_IDS=(${kept[@]+"${kept[@]}"})
 }
 
@@ -137,11 +144,14 @@ survey_without_china() {
 survey_check() {
   local id key release
   local -a queue=()
+
   key=$(backend mirror_key)
   release=$(backend speed_release)
+
   for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
     queue+=("$id" "$(mirror_tree_url "$id" "$key")/$release")
   done
+
   latency_measure "$1" ${queue[@]+"${queue[@]}"}
 }
 
@@ -157,17 +167,21 @@ survey_time() {
 survey_sort() {
   local i id tier lines=''
   local -A headings=()
+
   for ((i = 0; i < ${#_MC_SURVEY_IDS[@]}; i++)); do
     id=${_MC_SURVEY_IDS[i]}
     survey_tier "$id"
     survey_time "$id"
     lines+="$_MC_SURVEY_TIER $_MC_SURVEY_TIME $i $id"$'\n'
   done
+
   _MC_SURVEY_IDS=()
   _MC_SURVEY_GROUPS=()
+
   while read -r tier _ _ id; do
     # The list is long, so each heading is worked out once.
     [[ -n ${headings[$tier]+set} ]] || headings[$tier]=$(survey_heading "$tier" "$id")
+
     _MC_SURVEY_IDS+=("$id")
     _MC_SURVEY_GROUPS+=("${headings[$tier]}")
   done < <(printf '%s' "$lines" | sort -k 1,1n -k 2,2n -k 3,3n)
@@ -178,19 +192,23 @@ survey_sort() {
 # come first: where checks are refused, the country of the user is still measured.
 survey_fastest() {
   local i id lines=''
+
   ((${#_MC_SURVEY_IDS[@]} > _MC_SURVEY_MEASURED)) || return 0
   log_step "Checking which of ${#_MC_SURVEY_IDS[@]} mirrors answer fastest"
   survey_check ''
+
   for ((i = 0; i < ${#_MC_SURVEY_IDS[@]}; i++)); do
     id=${_MC_SURVEY_IDS[i]}
     survey_tier "$id"
     survey_time "$id"
     lines+="$_MC_SURVEY_TIME $_MC_SURVEY_TIER $i $id"$'\n'
   done
+
   _MC_SURVEY_IDS=()
   while read -r _ _ _ id; do
     ((${#_MC_SURVEY_IDS[@]} == _MC_SURVEY_MEASURED)) || _MC_SURVEY_IDS+=("$id")
   done < <(printf '%s' "$lines" | sort -k 1,1n -k 2,2n -k 3,3n)
+
   _MC_SURVEY_LIMITED=yes
 }
 
@@ -199,11 +217,13 @@ survey_fastest() {
 # nobody makes by looking.
 survey_answered() {
   local i id lines=''
+
   for ((i = 0; i < ${#_MC_SURVEY_IDS[@]}; i++)); do
     id=${_MC_SURVEY_IDS[i]}
     [[ ${_MC_LATENCY[$id]:-} == 'online '* ]] || continue
     lines+="${_MC_LATENCY[$id]#* } $i $id"$'\n'
   done
+
   _MC_SURVEY_IDS=()
   while read -r _ _ id; do
     _MC_SURVEY_IDS+=("$id")
@@ -232,31 +252,39 @@ survey_by_speed() {
   local release id number=0 started=$SECONDS speed i lines=''
   local -A measured=()
   local -a ordered=()
+
   ((${#_MC_SURVEY_IDS[@]} > 1)) || return 0
   log_step "Measuring the download speed"
   release=$(backend speed_release)
+
   for id in "${_MC_SURVEY_IDS[@]:0:_MC_SURVEY_MEASURED}"; do
     number=$((number + 1))
+
     (
       _MC_PROBE_LIMIT=$_MC_AUTO_DOWNLOAD_LIMIT
       survey_measure "$id" "$number" '' "$release"
     ) >"$_MC_STAGE/survey.$number.result" &
+
     ((number % _MC_SURVEY_PARALLEL == 0)) || continue
     wait
     ((SECONDS - started < _MC_AUTO_SPEED_WAIT)) || ! survey_any_speed "$number" || break
   done
   wait
+
   for ((i = 1; i <= number; i++)); do
     read -r speed id _ <"$_MC_STAGE/survey.$i.result" || continue
     ((speed == 0)) || lines+="$speed $i $id"$'\n'
   done
+
   while read -r speed _ id; do
     ordered+=("$id")
     measured[$id]=$speed
   done < <(printf '%s' "$lines" | sort -k 1,1nr -k 2,2n)
+
   for id in "${_MC_SURVEY_IDS[@]}"; do
     [[ -n ${measured[$id]+set} ]] || ordered+=("$id")
   done
+
   _MC_SURVEY_IDS=("${ordered[@]}")
   if ((${#measured[@]} > 0)); then
     log_info "${ordered[0]} downloads fastest, at $(survey_speed "${measured[${ordered[0]}]}")"
@@ -286,30 +314,37 @@ survey_note_narrowed() {
 
 flow_list() {
   local i id group='' result color
+
   preflight list
   detect_system
   detect_warn_eol
   location_detect
   survey_select "$(survey_scope)"
+
   printf 'System: %s, %s\n' "$_MC_OS_PRETTY" "$_MC_ARCH"
   if [[ -z $_MC_COUNTRY ]]; then
     printf '%s; use --country <code>.\n\n' "$(location_describe)"
   else
     printf '%s\n\n' "$(location_describe)"
   fi
+
   if ((${#_MC_SURVEY_IDS[@]} == 0)); then
     survey_none
     return 0
   fi
+
   survey_check ''
   survey_sort
+
   printf '%s%-16s %-3s %9s %9s  %s%s\n' "$_MC_C_BOLD" MIRROR CC LATENCY BANDWIDTH URL "$_MC_C_OFF"
   for ((i = 0; i < ${#_MC_SURVEY_IDS[@]}; i++)); do
     id=${_MC_SURVEY_IDS[i]}
+
     if [[ ${_MC_SURVEY_GROUPS[i]} != "$group" ]]; then
       group=${_MC_SURVEY_GROUPS[i]}
       printf '%s%s%s\n' "$_MC_C_YELLOW" "$group" "$_MC_C_OFF"
     fi
+
     result=${_MC_LATENCY[$id]:-}
     case $(latency_grade "$result") in
       good) color=$_MC_C_GREEN ;;
@@ -317,10 +352,12 @@ flow_list() {
       slow | bad) color=$_MC_C_RED ;;
       *) color=$_MC_C_DIM ;;
     esac
+
     printf '  %-14s %-3s %s%9s%s %9s  %s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" \
       "$color" "$(latency_label "$result")" "$_MC_C_OFF" "$(mirror_bandwidth "$id")" \
       "${_MC_MIRROR_URL[$id]}"
   done
+
   printf '\n'
   survey_note_narrowed
 }
@@ -347,12 +384,14 @@ survey_measure() {
     printf '0 %s - %s\n' "$id" "$_MC_NET_ERROR"
     return
   fi
+
   published=$(backend published "$file.release") || published=''
   if ! data=$(backend speed_data "$file.release") ||
     ! speed=$(net_speed "$url/$data" "$file.data"); then
     printf '0 %s - incomplete\n' "$id"
     return
   fi
+
   printf '%s %s %s %s\n' "$speed" "$id" "${published:--}" "$(survey_status "$published" "$official")"
 }
 
@@ -375,20 +414,24 @@ survey_report_progress() {
 flow_test() {
   local id release official='' number=0 speed published status shown
   local -a files=()
+
   preflight test
   detect_system
   detect_warn_eol
   location_detect
   net_init
   survey_select "$(survey_scope)"
+
   if ((${#_MC_SURVEY_IDS[@]} == 0)); then
     survey_none
     return 0
   fi
+
   log_info "$(location_describe)"
   flow_traps
   _MC_SURVEY_LIMITED=no
   [[ $_MC_OPT_ALL == yes ]] || survey_fastest
+
   release=$(backend speed_release)
   if net_fetch "$(backend official_url)/$release" "$_MC_STAGE/survey.official"; then
     official=$(backend published "$_MC_STAGE/survey.official") || official=''
@@ -401,11 +444,13 @@ flow_test() {
     number=$((number + 1))
     survey_measure "$id" "$number" "$official" "$release" >"$_MC_STAGE/survey.$number.result" &
     files+=("$_MC_STAGE/survey.$number.result")
+
     if ((number % _MC_SURVEY_PARALLEL == 0)); then
       wait
       survey_report_progress "$number"
     fi
   done
+
   wait
   ((number % _MC_SURVEY_PARALLEL == 0)) || survey_report_progress "$number"
 
@@ -416,6 +461,7 @@ flow_test() {
     [[ $published == - ]] || published=$(date -u -d "@$published" '+%Y-%m-%d %H:%M UTC')
     printf '%-16s %-3s %-11s %-21s %s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" "$shown" "$published" "$status"
   done < <(cat "${files[@]}" | sort -rn)
+
   if [[ $_MC_SURVEY_LIMITED == yes ]]; then
     # The interface shows this too, and it takes no options.
     log_info "Only the $_MC_SURVEY_MEASURED mirrors that answered fastest were measured; the test command with --all measures every mirror."

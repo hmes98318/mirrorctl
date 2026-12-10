@@ -34,15 +34,18 @@ text_join() {
 # reads the same however often it is rewritten.
 text_squeeze() {
   local line out='' blank=no
+
   while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line =~ ^[[:space:]]*$ ]]; then
       [[ -z $out ]] || blank=yes
       continue
     fi
+
     [[ $blank == no ]] || out+=$'\n'
     blank=no
     out+=$line$'\n'
   done <<<"$1"
+
   printf '%s' "${out%$'\n'}"
 }
 
@@ -60,6 +63,7 @@ text_quote() {
 render() {
   local out=$1 pair key value
   shift
+
   for pair in "$@"; do
     key=${pair%%=*}
     value=${pair#*=}
@@ -67,6 +71,7 @@ render() {
     # literal quotes, and Bash 5.2 would expand "&" in the replacement.
     out=${out//"{{$key}}"/"$value"}
   done
+
   [[ $out != *'{{'[A-Z_]*'}}'* ]] || die "$_MC_EXIT_ERROR" "Unfilled placeholder in a template"
   printf '%s\n' "$out"
 }

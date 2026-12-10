@@ -12,11 +12,13 @@ _MC_PROBE_CONTINUOUS=no
 probe_lags() {
   local waited
   [[ -n $1 && -n $2 ]] && (($1 > $2)) || return 1
+
   if [[ $_MC_PROBE_CONTINUOUS == yes ]]; then
     waited=$(($1 - $2))
   else
     waited=$(($(date -u +%s) - $1))
   fi
+
   ((waited > 86400))
 }
 

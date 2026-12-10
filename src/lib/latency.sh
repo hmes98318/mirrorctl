@@ -20,6 +20,7 @@ declare -gA _MC_LATENCY=()
 latency_init() {
   local version
   net_init
+
   case $_MC_NET_TOOL in
     curl) _MC_LATENCY_TOOL=curl ;;
     wget)
@@ -44,9 +45,11 @@ latency_result() {
 # latency_curl URL: prints the result of asking with curl.
 latency_curl() {
   local reply code='' seconds='' status=0 fraction
+
   reply=$(curl -sSIL -A "$_MC_NET_AGENT" --max-redirs 5 --connect-timeout 4 --max-time 6 \
     -o /dev/null -w '%{http_code} %{time_total}' "$1" 2>/dev/null) || status=$?
   read -r code seconds <<<"$reply" || true # empty when curl printed nothing
+
   case $status in
     0) ;;
     35 | 51 | 58 | 60 | 77)
@@ -55,11 +58,13 @@ latency_curl() {
       ;;
     *) code='' ;;
   esac
+
   # The time is seconds with a fraction, such as "0.123456".
   if [[ ! $seconds =~ ^[0-9]+([.][0-9]+)?$ ]]; then
     code=''
     seconds=0
   fi
+
   fraction=${seconds#*.}000000
   latency_result "$code" $((10#${seconds%%.*} * 1000000 + 10#${fraction:0:6}))
 }
@@ -70,12 +75,14 @@ latency_curl() {
 latency_wget() {
   local output line code='' status=0 start elapsed file into from
   local -a arguments=(--spider -S -T 5 -U "$_MC_NET_AGENT")
+
   if [[ $_MC_LATENCY_TOOL == wget ]]; then
     # GNU wget would try again and again after a timeout.
     arguments+=(-t 1)
   else
     arguments+=(--header 'Range: bytes=0-0')
   fi
+
   # The reply goes through a file, not a pipe. BusyBox wget leaves the process
   # that handles TLS behind when it is stopped in the middle of a handshake, and a
   # pipe would be held open until the server gives up. The file stays open after
@@ -87,21 +94,25 @@ latency_wget() {
   exec {into}>"$file"
   exec {from}<"$file"
   rm -f "$file"
+
   start=$(net_clock)
   timeout 6 wget "${arguments[@]}" "$1" >&"$into" 2>&1 || status=$?
   elapsed=$(($(net_clock) - start))
   output=$(cat <&"$from")
   exec {into}>&- {from}<&-
+
   while IFS= read -r line; do
     [[ $line =~ ^[[:space:]]*HTTP/[0-9.]+[[:space:]]+([0-9]{3}) ]] || continue
     # After a redirect, the last response counts.
     code=${BASH_REMATCH[1]}
   done <<<"$output"
+
   if [[ -z $code ]] && ((status != 0)) &&
     [[ $_MC_LATENCY_TOOL:$status == wget:5 || $output == *'TLS error'* || $output == *certificate* ]]; then
     printf 'tls -'
     return
   fi
+
   latency_result "$code" "$elapsed"
 }
 
@@ -120,13 +131,16 @@ latency_probe() {
 # are slots: a pipe holds one byte for each free slot.
 latency_probe_all() {
   local directory slots _
+
   directory=$(mktemp -d "${TMPDIR:-/tmp}/mirrorctl.XXXXXX") || return 1
   mkfifo "$directory/slots" || return 1
   exec {slots}<>"$directory/slots"
   rm -rf "$directory"
   printf '%*s' "$_MC_LATENCY_PARALLEL" '' >&"$slots"
+
   while (($# > 0)); do
     IFS= read -r -n 1 -u "$slots" _
+
     {
       # A probe that fails must still give its slot back.
       latency_probe "$1" "$2" || true
@@ -134,6 +148,7 @@ latency_probe_all() {
     } &
     shift 2
   done
+
   wait
 }
 
@@ -147,21 +162,27 @@ latency_measure() {
   local progress=$1 key state value done_count=0 online=0 started=$SECONDS
   local first rest status directory results pid
   local -a queue=()
+
   shift
   [[ -n $_MC_LATENCY_TOOL ]] || latency_init
+
   while (($# > 0)); do
     [[ -n ${_MC_LATENCY[$1]+set} ]] || queue+=("$1" "$2")
     shift 2
   done
+
   ((${#queue[@]} > 0)) || return 0
+
   directory=$(mktemp -d "${TMPDIR:-/tmp}/mirrorctl.XXXXXX") || return 1
   mkfifo "$directory/results" || return 1
+
   # The requests run in the background, so that they can be stopped before they
   # have all been sent.
   latency_probe_all "${queue[@]}" >"$directory/results" 2>/dev/null &
   pid=$!
   exec {results}<"$directory/results"
   rm -rf "$directory"
+
   while :; do
     # Only the wait for the next result has a time limit. A read that times out
     # in the middle of a line loses what it has read, and the rest of the line
@@ -171,9 +192,11 @@ latency_measure() {
     status=0
     first=''
     IFS= read -r -n 1 -t 0.1 -u "$results" first || status=$?
+
     if [[ -n $first ]]; then
       IFS= read -r -u "$results" rest || true # no newline when the pipe was closed
       read -r key state value <<<"$first$rest"
+
       _MC_LATENCY[$key]="$state $value"
       done_count=$((done_count + 1))
       [[ $state != online ]] || online=$((online + 1))
@@ -181,8 +204,10 @@ latency_measure() {
     elif ((status <= 128)); then
       break
     fi
+
     [[ -z $_MC_LATENCY_WAIT ]] || ((online == 0 || SECONDS - started < _MC_LATENCY_WAIT)) || break
   done
+
   exec {results}<&-
   kill "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || true

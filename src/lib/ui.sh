@@ -15,14 +15,18 @@ ui_open() {
 # without a terminal nothing can be agreed to.
 ui_confirm() {
   local reply=''
+
   [[ $_MC_OPT_YES != yes ]] || return 0
+
   if [[ -n $_MC_UI_ASK ]]; then
     "$_MC_UI_ASK" "$1"
     return
   fi
+
   ui_open || die "$_MC_EXIT_PRECHECK" "No terminal to confirm on; use --yes to apply without asking"
   printf '%s [y/N] ' "$1" >&3
   IFS= read -r reply <&3 || reply=''
   exec 3>&-
+
   [[ $reply == [yY] || $reply == [yY][eE][sS] ]]
 }

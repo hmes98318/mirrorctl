@@ -24,6 +24,7 @@ declare -gA _MC_MIRROR_HOSTS=()
 # PATH is its directory below BASE_URL.
 mirror() {
   local id=$1 host
+
   _MC_MIRROR_IDS+=("$id")
   _MC_MIRROR_COUNTRY[$id]=$2
   _MC_MIRROR_KIND[$id]=$3
@@ -32,6 +33,7 @@ mirror() {
   _MC_MIRROR_BANDWIDTH[$id]=${6#-} # "-" leaves it empty
   shift 6
   _MC_MIRROR_PATHS[$id]=" $* "
+
   host=${_MC_MIRROR_URL[$id]#*://}
   host=${host%%/*}
   _MC_MIRROR_HOST[$id]=$host
@@ -57,12 +59,14 @@ mirror_tree_url() {
 # is unknown.
 mirror_bandwidth() {
   local mbits=${_MC_MIRROR_BANDWIDTH[$1]} tenths
+
   if [[ -z $mbits ]]; then
     printf '*'
   elif ((mbits < 1000)); then
     printf '%d Mbps' "$mbits"
   else
     tenths=$(((mbits + 50) / 100))
+
     # A decimal only below ten gigabits, where it tells mirrors apart.
     if ((tenths < 100 && tenths % 10 != 0)); then
       printf '%d.%d Gbps' $((tenths / 10)) $((tenths % 10))
@@ -97,12 +101,15 @@ mirror_directory() {
 # mirrors name a directory unlike the official source does.
 mirror_declares() {
   local host=$1 path=$2 key
+
   mirror_is_known_host "$host" || return 1
   shift 2
+
   for key in "$@"; do
     mirror_directory "${_MC_MIRROR_HOSTS[$host]}" "$key" || continue
     [[ $path != "$_MC_MIRROR_DIRECTORY" ]] || return 0
   done
+
   return 1
 }
 
@@ -110,11 +117,14 @@ mirror_declares() {
 # PATH below such a directory.
 mirror_covers() {
   local host=$1 path=$2 key
+
   mirror_is_known_host "$host" || return 1
   shift 2
+
   for key in "$@"; do
     mirror_directory "${_MC_MIRROR_HOSTS[$host]}" "$key" || continue
     [[ $path != "$_MC_MIRROR_DIRECTORY" && $path != "$_MC_MIRROR_DIRECTORY"/* ]] || return 0
   done
+
   return 1
 }

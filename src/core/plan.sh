@@ -58,10 +58,12 @@ plan_copy() {
   staged=$(plan_staged "$path")
   mkdir -p "${staged%/*}"
   cp "$2" "$staged"
+
   current=$(fs_path "$path")
   if fs_same "$current" "$staged" && [[ $(fs_mode "$current") == "$3" ]]; then
     return 0
   fi
+
   plan_add write "$path" "$3"
 }
 
@@ -98,11 +100,13 @@ plan_is_empty() {
 # Prints every planned change with its line differences.
 plan_show() {
   local i path current staged label
+
   for ((i = 0; i < ${#_MC_PLAN_PATH[@]}; i++)); do
     path=${_MC_PLAN_PATH[i]}
     current=$(fs_path "$path")
     staged=$(plan_staged "$path")
     label=modify
+
     if [[ ${_MC_PLAN_ACTION[i]} == delete ]]; then
       label=remove
       staged=/dev/null
@@ -110,9 +114,11 @@ plan_show() {
       label=create
       current=/dev/null
     fi
+
     printf '\n%s--- %s (%s)%s\n' "$_MC_C_BOLD" "$path" "$label" "$_MC_C_OFF"
     diff_lines "$current" "$staged" | plan_paint
   done
+
   printf '\n'
 }
 
@@ -127,11 +133,13 @@ plan_list() {
 # Colors added and removed lines.
 plan_paint() {
   local line
+
   while IFS= read -r line; do
     case $line in
       +*) line=$_MC_C_GREEN$line$_MC_C_OFF ;;
       -*) line=$_MC_C_RED$line$_MC_C_OFF ;;
     esac
+
     printf '%s\n' "$line"
   done
 }
@@ -139,18 +147,22 @@ plan_paint() {
 # Writes the planned changes to the system.
 plan_execute() {
   local i path target mode
+
   for ((i = 0; i < ${#_MC_PLAN_PATH[@]}; i++)); do
     path=${_MC_PLAN_PATH[i]}
     target=$(fs_path "$path")
+
     if [[ ${_MC_PLAN_ACTION[i]} == delete ]]; then
       rm -f "$target" || return 1
       continue
     fi
+
     mode=${_MC_PLAN_MODE[i]}
     if [[ -z $mode ]]; then
       mode=644
       [[ ! -e $target ]] || mode=$(fs_mode "$target")
     fi
+
     fs_install "$(plan_staged "$path")" "$target" "$mode" || return 1
   done
 }

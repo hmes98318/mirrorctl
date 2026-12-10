@@ -43,11 +43,13 @@ repo_append() {
 repo_parse() {
   local path=$1 line pending=''
   local section='^\[([^]]+)\][[:space:]]*$' comment='^[#;]'
+
   _REPO_PREAMBLE[$path]=''
   while IFS= read -r line || [[ -n $line ]]; do
     if [[ $line == '# Managed by mirrorctl'* ]]; then
       continue
     fi
+
     if [[ $line =~ $section ]]; then
       _REPO_FILE+=("$path")
       _REPO_ID+=("${BASH_REMATCH[1]}")
@@ -61,6 +63,7 @@ repo_parse() {
       pending=''
     fi
   done <"$(fs_path "$path")"
+
   repo_append "$path" "$pending"
 }
 
@@ -68,10 +71,12 @@ repo_parse() {
 # several as if each added to the one before.
 repo_entries() {
   local index
+
   _REPO_E_KEY=()
   _REPO_E_VALUE=()
   _REPO_E_RAW=()
   _REPO_E_COMMENTS=()
+
   for index in "$@"; do
     repo_add_entries "$index"
   done
@@ -81,11 +86,13 @@ repo_entries() {
 repo_add_entries() {
   local line first=yes last start=${#_REPO_E_KEY[@]}
   local entry='^([^[:space:]#;=[][^=]*)=(.*)$' continuation='^[[:space:]]+[^[:space:]]'
+
   while IFS= read -r line; do
     if [[ $first == yes ]]; then
       first=no
       continue
     fi
+
     last=$((${#_REPO_E_KEY[@]} - 1))
     if [[ $line =~ ^[[:space:]]*[#\;] ]]; then
       _REPO_E_COMMENTS+=("$line")
@@ -107,6 +114,7 @@ repo_add_entries() {
 # managers let the last setting win.
 repo_get() {
   local i
+
   _REPO_FOUND=''
   for ((i = ${#_REPO_E_KEY[@]} - 1; i >= 0; i--)); do
     if [[ ${_REPO_E_KEY[i]} == "$1" ]]; then
@@ -114,6 +122,7 @@ repo_get() {
       return 0
     fi
   done
+
   return 1
 }
 
@@ -136,6 +145,7 @@ repo_enabled() {
 # the inspected system define, one per file; the later directory wins.
 repo_load_vars() {
   local directory file value
+
   for directory in "$@"; do
     for file in "${_MC_ROOT%/}$directory"/*; do
       [[ -f $file ]] || continue
@@ -150,12 +160,14 @@ repo_load_vars() {
 repo_expand() {
   local rest=$1 out='' match name
   local variable='[$](\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))'
+
   while [[ $rest =~ $variable ]]; do
     match=${BASH_REMATCH[0]}
     name=${BASH_REMATCH[2]}${BASH_REMATCH[3]}
     out+=${rest%%"$match"*}${_REPO_VARS[$name]-$match}
     rest=${rest#*"$match"}
   done
+
   printf '%s' "$out$rest"
 }
 

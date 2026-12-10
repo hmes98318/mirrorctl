@@ -10,21 +10,26 @@ _URL_PATH=''
 # url_split URL: sets the _URL_ variables; fails when URL has no "scheme://host".
 url_split() {
   local url=$1 authority
+
   [[ $url == *://* ]] || return 1
   _URL_SCHEME=${url%%://*}
   url=${url#*://}
   authority=${url%%/*}
   _URL_PATH=${url#"$authority"}
+
   while [[ $_URL_PATH == */ ]]; do
     _URL_PATH=${_URL_PATH%/}
   done
+
   _URL_USERINFO=''
   if [[ $authority == *@* ]]; then
     _URL_USERINFO=${authority%@*}
     authority=${authority##*@}
   fi
+
   _URL_HOST=${authority%%:*}
   _URL_HOST=${_URL_HOST,,}
+
   [[ -n $_URL_HOST ]]
 }
 

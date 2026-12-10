@@ -36,6 +36,7 @@ _DNF_SOURCES=''
 # "key=value" line each.
 dnf_sources() {
   local i
+
   _DNF_SOURCES=''
   for ((i = 0; i < ${#_REPO_E_KEY[@]}; i++)); do
     case ${_REPO_E_KEY[i]} in
@@ -52,6 +53,7 @@ dnf_sources() {
 dnf_addresses() {
   local line value
   local -a found=()
+
   _DNF_ADDRESSES=()
   while IFS= read -r line; do
     value=${line#*=}
@@ -75,14 +77,18 @@ dnf_replaced() {
 # is not a recognized official one; fails when all of them are.
 dnf_find_unrecognized() {
   local url
+
   dnf_addresses "$1"
   for url in ${_DNF_ADDRESSES[@]+"${_DNF_ADDRESSES[@]}"}; do
     ! sources_recognizes_address "$url" || continue
+
     # A variable may stand for the host or for a directory of the tree.
     [[ $url != *'$'* ]] || ! sources_recognizes_address "$(repo_expand "$url")" || continue
+
     _DNF_UNRECOGNIZED=$url
     return 0
   done
+
   return 1
 }
 
@@ -93,37 +99,45 @@ dnf_find_unrecognized() {
 # address that is not recognized, only for a repository that is ENABLED ("yes").
 dnf_classify() {
   local i=$1 id file expected
+
   id=${_REPO_ID[i]}
   file=${_REPO_FILE[i]}
   ! dnf_replaced "$2" || return 0
   expected=${_DNF_TABLE[$id]%% *}
+
   if [[ ${file##*/} != "$expected" ]]; then
     _DNF_LOOKALIKES+=("[$id] in $file: the distribution defines it in $expected")
     return 1
   fi
+
   [[ $_MC_OPT_RESET != yes ]] || return 0
   dnf_find_unrecognized "$3" || return 0
+
   if [[ $4 == yes ]]; then
     _DNF_LOOKALIKES+=("[$id] in $file: $(sources_unrecognized "$_DNF_UNRECOGNIZED")")
     _DNF_CURRENT+=("$i")
   fi
+
   return 1
 }
 
 # dnf_read_section INDEX: records one parsed section.
 dnf_read_section() {
   local i=$1 id file line state=enabled label=kept enabled=yes sources
+
   id=${_REPO_ID[i]}
   file=${_REPO_FILE[i]}
   repo_entries "$i"
   dnf_sources
   sources=$_DNF_SOURCES
   repo_enabled || state=disabled enabled=no
+
   if [[ -n ${_DNF_TABLE[$id]+set} ]] && dnf_classify "$i" "$sources" "$sources" "$enabled"; then
     label=official
     _DNF_E_SECTION+=("$i")
     _DNF_CURRENT+=("$i")
   fi
+
   _DNF_LIST_FILE+=("$file")
   printf -v line '%-8s  %-8s  %s  %s' "$label" "$state" "$id" "${sources//$'\n'/ }"
   _DNF_LIST_LINE+=("$line")
@@ -132,13 +146,16 @@ dnf_read_section() {
 backend_dnf_read_state() {
   local id file path official key repo i prefix=${_MC_ROOT%/}
   dnf_load_vars
+
   while read -r id file path official key; do
     _DNF_TABLE[$id]="$file $path $official $key"
   done < <("distro_${_MC_OS_ID}_repos")
+
   for repo in "$prefix"/etc/yum.repos.d/*.repo; do
     [[ -f $repo ]] || continue
     repo_parse "${repo#"$prefix"}"
   done
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     dnf_read_section "$i"
   done
@@ -159,11 +176,13 @@ backend_dnf_has_official() {
 # Prints the sections below the name of their file.
 backend_dnf_status() {
   local i file=''
+
   for ((i = 0; i < ${#_DNF_LIST_FILE[@]}; i++)); do
     if [[ ${_DNF_LIST_FILE[i]} != "$file" ]]; then
       file=${_DNF_LIST_FILE[i]}
       printf '%s\n' "$file"
     fi
+
     printf '  %s\n' "${_DNF_LIST_LINE[i]}"
   done
 }
@@ -173,7 +192,9 @@ backend_dnf_status() {
 dnf_current_section() {
   local key value url kind=direct
   local -a addresses=()
+
   repo_enabled || return 0
+
   for key in baseurl metalink mirrorlist; do
     repo_get "$key" || true # a missing setting reads as empty
     value=${_REPO_FOUND//$'\n'/ }
@@ -185,6 +206,7 @@ dnf_current_section() {
       done
       return 0
     fi
+
     kind=list
   done
 }
@@ -218,21 +240,25 @@ backend_dnf_official_url() {
 dnf_official_setting() {
   local i line pattern="^($1)\$"
   local commented="^[[:space:]]*[#;][[:space:]]*($1)[[:space:]]*=[[:space:]]*(.*)\$"
+
   for ((i = 0; i < ${#_REPO_E_KEY[@]}; i++)); do
     [[ ${_REPO_E_KEY[i]} =~ $pattern ]] || continue
     dnf_official_address "${_REPO_E_VALUE[i]}" || continue
     printf '%s=%s' "${_REPO_E_KEY[i]}" "${_REPO_E_VALUE[i]}"
     return 0
   done
+
   for line in ${_REPO_E_COMMENTS[@]+"${_REPO_E_COMMENTS[@]}"}; do
     [[ $line =~ $commented ]] || continue
     dnf_official_address "${BASH_REMATCH[2]}" || continue
+
     # The match above was replaced by the one inside url_split.
     [[ $line =~ $commented ]]
     text_trim "${BASH_REMATCH[2]}"
     printf '%s=%s' "${BASH_REMATCH[1]}" "$_TEXT_TRIMMED"
     return 0
   done
+
   return 1
 }
 
@@ -244,6 +270,7 @@ dnf_official_address() {
 # dnf_resolve_entry NUMBER: chooses the source lines of one official section.
 dnf_resolve_entry() {
   local k=$1 i id path official base lines list vendor
+
   i=${_DNF_E_SECTION[k]}
   id=${_REPO_ID[i]}
   read -r _ path official _ <<<"${_DNF_TABLE[$id]}"
@@ -283,6 +310,7 @@ dnf_resolve_entry() {
       die "$_MC_EXIT_PRECHECK" "Mirror $_MC_TARGET_ID does not carry $_MC_DNF_TREE"
     printf -v lines '%s\n' "#$list" ${vendor:+"#$vendor"} "baseurl=$base/$path"
   fi
+
   _DNF_E_SOURCE[k]=${lines%$'\n'}
 }
 
@@ -295,12 +323,14 @@ dnf_extra_repository() {
 # credentials, which a switch would send to another host.
 dnf_refuse_credentials() {
   local key url
+
   for key in username password sslclientcert sslclientkey; do
     repo_get "$key" || true # a missing setting reads as empty
     [[ -z $_REPO_FOUND ]] ||
       die "$_MC_EXIT_PRECHECK" "[$1] in $2 carries credentials ($key);" \
         "they would be sent to another host"
   done
+
   for key in baseurl metalink mirrorlist; do
     repo_get "$key" || true
     dnf_addresses "$key=${_REPO_FOUND//$'\n'/ }"
@@ -323,6 +353,7 @@ dnf_check_credentials() {
 # Adds the default repositories that a reset must bring back.
 dnf_restore_defaults() {
   local id file
+
   for id in $_MC_DNF_DEFAULTS; do
     ! text_contains_word "${_REPO_ID[*]-}" "$id" || continue
     file=/etc/yum.repos.d/${_DNF_TABLE[$id]%% *}
@@ -337,12 +368,15 @@ dnf_restore_defaults() {
 
 backend_dnf_resolve() {
   local k
+
   target_refuse_apt_options
   [[ $_MC_OPT_RESET != yes ]] || dnf_restore_defaults
   dnf_check_credentials
+
   for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
     dnf_resolve_entry "$k"
   done
+
   [[ $_MC_ROOT != / ]] || dnf_probe
 }
 
@@ -361,18 +395,22 @@ dnf_local_keys() {
 # Prints the settings of the section read last that weaken verification.
 dnf_unsafe_settings() {
   local found=() key
+
   # dnf5 also accepts the longer name.
   for key in gpgcheck pkg_gpgcheck; do
     if repo_get "$key" && ! repo_true "$_REPO_FOUND"; then
       found+=("$key")
     fi
   done
+
   if repo_get gpgkey && ! dnf_local_keys "$_REPO_FOUND"; then
     found+=(gpgkey)
   fi
+
   if repo_get sslverify && ! repo_true "$_REPO_FOUND"; then
     found+=(sslverify)
   fi
+
   ((${#found[@]} == 0)) || text_join ', ' "${found[@]}"
 }
 
@@ -380,10 +418,12 @@ dnf_unsafe_settings() {
 # what dnf does.
 dnf_section_changes() {
   local k=$1 line wanted='' enabled=0
+
   repo_entries "${_DNF_E_SECTION[k]}"
   while IFS= read -r line; do
     [[ $line == '#'* ]] || wanted+=${wanted:+$'\n'}$line
   done <<<"${_DNF_E_SOURCE[k]}"
+
   ! repo_enabled || enabled=1
   dnf_sources
   [[ $_DNF_SOURCES != "$wanted" || $enabled != "${_DNF_E_ENABLED[k]}" || -n $(dnf_unsafe_settings) ]]
@@ -404,21 +444,27 @@ TPL
 # remaining settings of the system make it.
 dnf_render_section() {
   local k=$1 i id name key fallback unsafe j
+
   i=${_DNF_E_SECTION[k]}
   id=${_REPO_ID[i]}
   repo_entries "$i"
+
   name="$_MC_OS_NAME \$releasever - $id"
   ! repo_get name || name=$_REPO_FOUND
+
   read -r _ _ _ fallback <<<"${_DNF_TABLE[$id]}"
   key=${fallback:-$_MC_DNF_GPGKEY}
   if repo_get gpgkey && dnf_local_keys "$_REPO_FOUND"; then
     key=$_REPO_FOUND
   fi
+
   unsafe=$(dnf_unsafe_settings)
   [[ -z $unsafe ]] ||
     log_warn "[$id] in ${_REPO_FILE[i]}: settings that weaken verification are replaced ($unsafe)"
+
   render "$(tpl_dnf_section)" "ID=$id" "NAME=$name" "SOURCE=${_DNF_E_SOURCE[k]}" \
     "ENABLED=${_DNF_E_ENABLED[k]}" "GPGKEY=$key"
+
   for ((j = 0; j < ${#_REPO_E_KEY[@]}; j++)); do
     case ${_REPO_E_KEY[j]} in
       name | mirrorlist | metalink | baseurl | enabled | gpgcheck | gpgkey) continue ;;
@@ -433,6 +479,7 @@ dnf_render_section() {
 dnf_plan_file() {
   local path=$1 k i block content changes=no
   local -A official=()
+
   for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
     i=${_DNF_E_SECTION[k]}
     [[ ${_REPO_FILE[i]} == "$path" ]] || continue
@@ -444,6 +491,7 @@ dnf_plan_file() {
   content=$(target_header)$'\n'
   block=$(text_squeeze "${_REPO_PREAMBLE[$path]}")
   [[ -z $block ]] || content+=$block$'\n\n'
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     [[ ${_REPO_FILE[i]} == "$path" ]] || continue
     if [[ -n ${official[$i]+set} ]]; then
@@ -451,14 +499,17 @@ dnf_plan_file() {
     else
       block=$(text_squeeze "${_REPO_HEAD[i]}${_REPO_BODY[i]}")
     fi
+
     content+=$block$'\n\n'
   done
+
   plan_write "$path" "${content%$'\n'}"
 }
 
 backend_dnf_plan() {
   local i path
   local -A seen=()
+
   for i in ${_DNF_E_SECTION[@]+"${_DNF_E_SECTION[@]}"}; do
     path=${_REPO_FILE[i]}
     [[ -z ${seen[$path]+set} ]] || continue
@@ -487,12 +538,14 @@ dnf_makecache() {
   shift 2
   local -a command=("$_MC_DNF_COMMAND" "$@" '--disablerepo=*' "--enablerepo=$ids"
     '--setopt=*.skip_if_unavailable=False')
+
   if [[ $_MC_DNF_COMMAND == yum ]]; then
     # yum trusts its cache even when the address has changed.
     "${command[@]}" clean metadata </dev/null >"$log" 2>&1 || return 1
   else
     command+=(--refresh)
   fi
+
   "${command[@]}" makecache </dev/null >>"$log" 2>&1
 }
 
@@ -500,18 +553,23 @@ dnf_makecache() {
 # touched.
 backend_dnf_trial() {
   local dir=$_MC_STAGE/trial ids file i
+
   ids=$(dnf_enabled_ids)
   [[ -n $ids ]] || return 0
   mkdir -p "$dir/repos" "$dir/cache"
+
   for file in /etc/yum.repos.d/*.repo; do
     [[ ! -f $file ]] || cp "$file" "$dir/repos/"
   done
+
   for i in "${_DNF_E_SECTION[@]}"; do
     file=${_REPO_FILE[i]}
     ! plan_has "$file" || cp "$(plan_staged "$file")" "$dir/repos/"
   done
+
   dnf_makecache "$dir/makecache.log" "$ids" \
     "--setopt=reposdir=$dir/repos" "--setopt=cachedir=$dir/cache" && return 0
+
   log_excerpt "$dir/makecache.log"
   return 1
 }

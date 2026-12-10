@@ -60,6 +60,7 @@ term_init_style() {
     _TERM_S_KEY=$'\e[1;36m'
     _TERM_S_OFF=$'\e[0m'
   fi
+
   case ${_MC_USER_LOCALE:-UTF-8} in
     *[Uu][Tt][Ff]8* | *[Uu][Tt][Ff]-8*)
       _TERM_G_CURSOR='❯'
@@ -105,11 +106,13 @@ term_size() {
 # Reads the rest of an escape sequence after its first byte.
 term_read_escape() {
   local sequence='' next
+
   while IFS= read -rsn1 -t 0.1 -u 3 next; do
     sequence+=$next
     [[ $sequence != [\[O] ]] || continue
     [[ $next != [A-Za-z~] ]] || break
   done
+
   case $sequence in
     '') _TERM_KEY=esc ;;
     '[A' | 'OA') _TERM_KEY=up ;;
@@ -142,13 +145,16 @@ term_drain() {
 # Waits up to a second for a key and sets _TERM_KEY; fails when none arrived.
 term_read_key() {
   local key='' status=0
+
   _TERM_KEY=''
   IFS= read -rsn1 -t 1 -u 3 key || status=$?
   ((status <= 128)) || return 1 # the time ran out
+
   if ((status != 0)); then
     _TERM_KEY=closed
     return 0
   fi
+
   term_pass_interrupt "$key"
   case $key in
     '') _TERM_KEY=enter ;;

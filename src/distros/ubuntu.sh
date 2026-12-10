@@ -16,14 +16,17 @@ distro_ubuntu_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported Ubuntu release: $_MC_OS_PRETTY (supported: the LTS releases 18.04 to 26.04)"
       ;;
   esac
+
   [[ $_MC_OS_VERSION != 18.04 && $_MC_OS_VERSION != 20.04 ]] || _MC_EOL=yes
   _MC_BACKEND=apt
   _MC_APT_CODENAME=$codename
   _MC_APT_COMPONENTS='main restricted universe multiverse'
+
   case $_MC_OS_VERSION in
     18.04 | 20.04 | 22.04) _MC_APT_DEFAULT_FILE=/etc/apt/sources.list ;;
     *) _MC_APT_DEFAULT_FILE=/etc/apt/sources.list.d/ubuntu.sources ;;
   esac
+
   _MC_APT_KEYRINGS=/usr/share/keyrings/ubuntu-archive-keyring.gpg
   _MC_APT_KEYRING=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 }
@@ -53,6 +56,7 @@ distro_ubuntu_official_host() {
 # is named after. The architecture decides when the address does not tell.
 distro_ubuntu_tree() {
   local tree
+
   if url_split "$2"; then
     for tree in ubuntu-ports ubuntu; do
       ! mirror_declares "$_URL_HOST" "$_URL_PATH" "$tree" || {
@@ -60,6 +64,7 @@ distro_ubuntu_tree() {
         return
       }
     done
+
     case ${_URL_PATH##*/} in
       ubuntu | ubuntu-ports)
         printf '%s' "${_URL_PATH##*/}"
@@ -67,6 +72,7 @@ distro_ubuntu_tree() {
         ;;
     esac
   fi
+
   case $_MC_ARCH in
     amd64 | i386) printf ubuntu ;;
     arm64)

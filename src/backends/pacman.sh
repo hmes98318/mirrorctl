@@ -30,8 +30,10 @@ declare -gA _PACMAN_SETTINGS=()
 # pacman_read_line LINE: records one line of the mirror list.
 pacman_read_line() {
   local line entry
+
   text_trim "$1"
   line=$_TEXT_TRIMMED
+
   if [[ $line =~ ^Server[[:space:]]*=[[:space:]]*([^[:space:]]+)$ ]]; then
     _PACMAN_SERVERS+=("${BASH_REMATCH[1]}")
     _PACMAN_LISTED=yes
@@ -51,11 +53,14 @@ pacman_read_line() {
 pacman_read_conf() {
   local file line section=''
   local header='^\[(.+)\]$' include="^Include[[:space:]]*=[[:space:]]*$_PACMAN_LIST\$"
+
   file=$(fs_path "$_PACMAN_CONF")
   [[ -f $file ]] || return 0
+
   while IFS= read -r line || [[ -n $line ]]; do
     text_trim "$line"
     line=$_TEXT_TRIMMED
+
     if [[ $line =~ $header ]]; then
       section=${BASH_REMATCH[1]}
     elif [[ $section == options ]]; then
@@ -70,16 +75,19 @@ pacman_read_conf() {
 
 backend_pacman_read_state() {
   local file line
+
   # The package manager of another root cannot be asked.
   [[ $_MC_ROOT != / || $_MC_ARCH == "$_PACMAN_ARCH" ]] ||
     die "$_MC_EXIT_UNSUPPORTED" "Unsupported architecture: $_MC_ARCH (Arch Linux is $_PACMAN_ARCH only)"
   _MC_ARCH=$_PACMAN_ARCH
+
   file=$(fs_path "$_PACMAN_LIST")
   if [[ -f $file ]]; then
     while IFS= read -r line || [[ -n $line ]]; do
       pacman_read_line "$line"
     done <"$file"
   fi
+
   pacman_read_conf
 }
 
@@ -148,8 +156,10 @@ pacman_all_official() {
 # pacman_probe: makes sure that the first new server has every enabled repository.
 pacman_probe() {
   local tree=${_PACMAN_NEW[0]} repository url file=$_MC_STAGE/probe
+
   net_init
   log_step "Checking the sources"
+
   for repository in ${_PACMAN_REPOS[@]+"${_PACMAN_REPOS[@]}"}; do
     url=$tree/$repository/os/$_PACMAN_ARCH/$repository.db
     net_check "$url" "$file.log" && continue
@@ -159,10 +169,12 @@ pacman_probe() {
     esac
     die "$_MC_EXIT_PRECHECK" "$tree does not provide the repository [$repository]"
   done
+
   [[ $_MC_TARGET_KIND != official ]] || return 0
   # Without both times there is nothing to compare.
   net_fetch "${_PACMAN_OFFICIAL[0]}/lastupdate" "$file.official" || return 0
   net_fetch "$tree/lastupdate" "$file.mirror" || return 0
+
   ! probe_lags "$(backend_pacman_published "$file.official")" \
     "$(backend_pacman_published "$file.mirror")" ||
     log_warn "$_MC_TARGET_ID lags behind the official source"
@@ -170,6 +182,7 @@ pacman_probe() {
 
 backend_pacman_resolve() {
   local tree
+
   target_refuse_apt_options
   _PACMAN_NEW=()
   if [[ $_MC_TARGET_KIND != official ]]; then
@@ -179,6 +192,7 @@ backend_pacman_resolve() {
   elif [[ $_MC_OPT_RESET == yes ]] || ! pacman_all_official; then
     _PACMAN_NEW=("${_PACMAN_OFFICIAL[@]}")
   fi
+
   [[ $_MC_ROOT != / ]] || ((${#_PACMAN_NEW[@]} == 0)) || pacman_probe
 }
 
@@ -190,17 +204,21 @@ TPL
 
 backend_pacman_plan() {
   local tree line content='' current='' wanted=()
+
   ((${#_PACMAN_NEW[@]} > 0)) || return 0
   for tree in "${_PACMAN_NEW[@]}"; do
     line=$(render "$(tpl_pacman_server)" "TREE=$tree")
     wanted+=("${line#Server = }")
     content+=$line$'\n'
   done
+
   current=${_PACMAN_SERVERS[*]-}
   [[ $current != "${wanted[*]}" ]] || return 0
+
   for ((line = ${#_PACMAN_CACHE[@]} - 1; line >= 0; line--)); do
     content=${_PACMAN_CACHE[line]}$'\n'$content
   done
+
   plan_write "$_PACMAN_LIST" "$(target_header)"$'\n'"$content"
 }
 
@@ -219,10 +237,13 @@ pacman_run() {
 # system is never refreshed on its own, which would lead to partial upgrades.
 pacman_refresh() {
   local dir=$1 database repository content errors
+
   ((${#_PACMAN_REPOS[@]} > 0)) || return 0
+
   # pacman downloads with an unprivileged user of its own, which must reach the
   # database; the configuration stays where only root can read it.
   plan_share || return 1
+
   database=$_MC_SHARE/${dir##*/}
   mkdir -p "$dir" "$database"
   render "$(tpl_pacman_server)" "TREE=${_PACMAN_NEW[0]}" >"$dir/mirrorlist"
@@ -230,11 +251,13 @@ pacman_refresh() {
   for repository in "${_PACMAN_REPOS[@]}"; do
     content+="[$repository]"$'\n'${_PACMAN_SETTINGS[$repository]-}"Include = $dir/mirrorlist"$'\n'
   done
+
   printf '%s' "$content" >"$dir/pacman.conf"
   if ! pacman_run "$dir" "$database" -Sy >"$dir/refresh.log" 2>&1; then
     log_excerpt "$dir/refresh.log"
     return 1
   fi
+
   # pacman downloads a damaged database without complaint; reading it shows it.
   for repository in "${_PACMAN_REPOS[@]}"; do
     if ! errors=$(pacman_run "$dir" "$database" -Slq "$repository" 2>&1 >/dev/null) ||

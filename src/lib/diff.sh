@@ -7,11 +7,14 @@
 diff_lines() {
   local -a old=() new=() table=()
   local n m width i j down right
+
   mapfile -t old <"$1"
   mapfile -t new <"$2"
+
   n=${#old[@]}
   m=${#new[@]}
   width=$((m + 1))
+
   # table[i * width + j] is the longest common subsequence of old[i..] and new[j..].
   for ((i = n - 1; i >= 0; i--)); do
     for ((j = m - 1; j >= 0; j--)); do
@@ -24,6 +27,7 @@ diff_lines() {
       fi
     done
   done
+
   i=0
   j=0
   while ((i < n || j < m)); do

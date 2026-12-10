@@ -40,12 +40,14 @@ backup_list() {
 # backup_meta DIRECTORY KEY: prints one value of a backup's meta file.
 backup_meta() {
   local line
+
   while IFS= read -r line; do
     if [[ $line == "$2="* ]]; then
       printf '%s' "${line#*=}"
       return 0
     fi
   done <"$1/meta"
+
   return 1
 }
 
@@ -92,8 +94,10 @@ backup_drop_copy() {
 # and makes it the one that a rollback uses.
 backup_save() {
   local i path action source mode before after
+
   _MC_BACKUP_DIR=$1
   mkdir -m 700 "$_MC_BACKUP_DIR" "$_MC_BACKUP_DIR/files" || return 1
+
   {
     printf 'version=%s\n' "$_MC_VERSION"
     printf 'created=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -109,9 +113,11 @@ backup_save() {
     mode=644
     before=-
     after=-
+
     if [[ $action != delete ]]; then
       after=$(fs_sha256 "$(plan_staged "$path")") || return 1
     fi
+
     if [[ -e $source ]]; then
       [[ $action != write ]] || action=modify
       mode=$(fs_mode "$source") || return 1
@@ -121,10 +127,13 @@ backup_save() {
     else
       action=create
     fi
+
     printf '%s\t%s\t%s\t%s\t%s\n' "$action" "$path" "$mode" "$before" "$after" \
       >>"$_MC_BACKUP_DIR/manifest.draft" || return 1
   done
+
   backup_write_script "$_MC_BACKUP_DIR" || return 1
+
   # The manifest marks the backup as complete.
   mv "$_MC_BACKUP_DIR/manifest.draft" "$_MC_BACKUP_DIR/manifest.tsv"
 }
@@ -155,9 +164,11 @@ TPL
 # backup_write_script DIRECTORY: writes restore.sh, which needs only sh and cp.
 backup_write_script() {
   local directory=$1 action path mode
+
   {
     tpl_backup_restore_script
     printf '\n'
+
     while IFS=$'\t' read -r action path mode _; do
       if [[ $action == create ]]; then
         printf 'drop %s\n' "$(text_quote "$path")"
@@ -165,6 +176,7 @@ backup_write_script() {
         printf 'put %s %s\n' "$(text_quote "$path")" "$mode"
       fi
     done <"$directory/manifest.draft"
+
     printf '%s\n' 'echo "Restored the files of this backup."'
   } >"$directory/restore.sh" && chmod 700 "$directory/restore.sh"
 }
@@ -173,6 +185,7 @@ backup_write_script() {
 # it cannot read which files those are, or cannot put one of them back.
 backup_revert() {
   local directory=$1 action path mode status=0
+
   while IFS=$'\t' read -r action path mode _; do
     if [[ $action == create ]]; then
       rm -f "$(fs_path "$path")" || status=1
@@ -180,5 +193,6 @@ backup_revert() {
       fs_install "$directory/files$path" "$(fs_path "$path")" "$mode" || status=1
     fi
   done <"$directory/manifest.tsv" || return 1
+
   return "$status"
 }

@@ -6,6 +6,7 @@
 distro_alpine_init() {
   local release=${_MC_OS_VERSION%.*}
   [[ $_MC_OS_VERSION == *.*.* ]] || release=$_MC_OS_VERSION
+
   case $release in
     3.20 | 3.21) _MC_EOL=yes ;;
     3.22 | 3.23 | 3.24) ;;
@@ -13,6 +14,7 @@ distro_alpine_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported Alpine release: $_MC_OS_PRETTY (supported: 3.20 to 3.24)"
       ;;
   esac
+
   _MC_BACKEND=apk
   _MC_APK_BRANCH=v$release
   _MC_APK_OFFICIAL_URL=https://dl-cdn.alpinelinux.org/alpine

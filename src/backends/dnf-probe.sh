@@ -21,10 +21,12 @@ _MC_DNF_ARCHIVE_URL=''
 # of the inspected system. Like dnf, the later directory wins.
 dnf_load_vars() {
   local basearch=$_MC_ARCH
+
   case $basearch in
     i?86) basearch=i386 ;;
     armv7*) basearch=armhfp ;;
   esac
+
   _REPO_VARS=()
   _REPO_VARS["releasever"]=${_MC_OS_VERSION%%.*}
   _REPO_VARS["basearch"]=$basearch
@@ -62,6 +64,7 @@ backend_dnf_speed_data() {
 # directly; fails when they leave the choice to a mirror list.
 dnf_baseurl() {
   local line
+
   while IFS= read -r line; do
     # An empty setting switches an address of the vendor off.
     if [[ $line == baseurl=?* ]]; then
@@ -70,6 +73,7 @@ dnf_baseurl() {
       return 0
     fi
   done <<<"$1"
+
   return 1
 }
 
@@ -89,8 +93,10 @@ dnf_check_freshness() {
 # disabled repositories and those of debug and source packages.
 dnf_probe_optional() {
   local k=$1 url=$2
+
   [[ ${_DNF_E_SOURCE[k]} != "${_DNF_E_OFFICIAL[k]}" ]] || return 0
   net_check "$url/repodata/repomd.xml" "$_MC_STAGE/check.log" && return 0
+
   case $_MC_NET_ERROR in
     unreachable) die "$_MC_EXIT_PRECHECK" "Cannot reach $url" ;;
     certificate) probe_certificate "$url" ;;
@@ -106,10 +112,12 @@ dnf_probe_optional() {
 # archive when the mirror no longer has it; fails when the archive lacks it too.
 dnf_probe_archive() {
   local k=$1 address url
+
   [[ -n $_MC_DNF_ARCHIVE_URL ]] || return 1
   address=$_MC_DNF_ARCHIVE_URL/${_DNF_E_PATH[k]}
   url=$(repo_expand "$address")
   net_fetch "${url}repodata/repomd.xml" "$2" || return 1
+
   log_warn "$_MC_TARGET_ID no longer carries [${_DNF_E_ID[k]}] of this ended release;" \
     "it uses $_MC_DNF_ARCHIVE_URL"
   _DNF_E_SOURCE[k]=${_DNF_E_SOURCE[k]%baseurl=*}baseurl=$address
@@ -119,13 +127,16 @@ dnf_probe_archive() {
 # serves it. A mirror list is left to the trial.
 dnf_probe_entry() {
   local k=$1 url file
+
   url=$(dnf_baseurl "${_DNF_E_SOURCE[k]}") || return 0
   url=$(repo_expand "$url")
   url=${url%/}
+
   if ((_DNF_E_ENABLED[k] == 0)) || dnf_extra_repository "${_DNF_E_ID[k]}"; then
     dnf_probe_optional "$k" "$url"
     return 0
   fi
+
   file=$_MC_STAGE/repomd.$k
   if ! net_fetch "$url/repodata/repomd.xml" "$file"; then
     case $_MC_NET_ERROR in
@@ -136,8 +147,10 @@ dnf_probe_entry() {
           die "$_MC_EXIT_PRECHECK" "$url does not provide the repository [${_DNF_E_ID[k]}]"
         ;;
     esac
+
     return 0
   fi
+
   [[ $_MC_TARGET_KIND == official ]] || dnf_check_freshness "$k" "$file"
 }
 

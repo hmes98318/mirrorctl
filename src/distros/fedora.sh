@@ -10,6 +10,7 @@ distro_fedora_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported Fedora release: $_MC_OS_PRETTY (supported: 42 to 45)"
       ;;
   esac
+
   _MC_BACKEND=dnf5
   _MC_DNF_COMMAND=dnf5
   _MC_DNF_TREE=fedora
@@ -18,6 +19,7 @@ distro_fedora_init() {
   _MC_DNF_SPEED_ID=updates
   _MC_DNF_GPGKEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-\$releasever-\$basearch
   _DNF_VAR_DIRS=(/usr/share/dnf5/vars.d /etc/dnf/vars)
+
   # ISO dates compare as text.
   if [[ -n $_MC_OS_SUPPORT_END && $(date -u +%F) > $_MC_OS_SUPPORT_END ]]; then
     _MC_EOL=yes
@@ -52,17 +54,20 @@ distro_fedora_repos() {
   local updates=updates/\$releasever/Everything
   local testing=updates/testing/\$releasever/Everything
   local number=f\$releasever
+
   distro_fedora_directory fedora fedora.repo fedora-\$releasever "$release/\$basearch/os/"
   distro_fedora_directory fedora-debuginfo fedora.repo fedora-debug-\$releasever \
     "$release/\$basearch/debug/tree/"
   distro_fedora_directory fedora-source fedora.repo fedora-source-\$releasever \
     "$release/source/tree/"
+
   distro_fedora_directory updates fedora-updates.repo "updates-released-$number" \
     "$updates/\$basearch/"
   distro_fedora_directory updates-debuginfo fedora-updates.repo "updates-released-debug-$number" \
     "$updates/\$basearch/debug/"
   distro_fedora_directory updates-source fedora-updates.repo "updates-released-source-$number" \
     "$updates/source/tree/"
+
   distro_fedora_directory updates-testing fedora-updates-testing.repo "updates-testing-$number" \
     "$testing/\$basearch/"
   distro_fedora_directory updates-testing-debuginfo fedora-updates-testing.repo \

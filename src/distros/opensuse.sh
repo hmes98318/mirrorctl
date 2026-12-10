@@ -19,6 +19,7 @@ distro_opensuse_leap_init() {
       die "$_MC_EXIT_UNSUPPORTED" "Unsupported openSUSE Leap release: $_MC_OS_PRETTY (supported: 15.6, 16.0, and 16.1)"
       ;;
   esac
+
   _MC_BACKEND=zypper
 }
 
@@ -62,6 +63,7 @@ distro_opensuse_official_host() {
 # no mirror may copy.
 distro_opensuse_repos() {
   local release=distribution/leap/\$releasever/repo update=update/leap/\$releasever
+
   case $_MC_OS_VERSION in
     15.*)
       printf '%s %s\n' repo-oss "$release/oss/" repo-non-oss "$release/non-oss/" \

@@ -51,7 +51,9 @@ _ZYPP_LIST_LINE=()
 # Sets the variables that addresses of the inspected system may contain.
 zypp_load_vars() {
   local minor=''
+
   [[ $_MC_OS_VERSION != *.* ]] || minor=${_MC_OS_VERSION#*.}
+
   _REPO_VARS=()
   _REPO_VARS["releasever"]=$_MC_OS_VERSION
   _REPO_VARS["releasever_major"]=${_MC_OS_VERSION%%.*}
@@ -65,18 +67,22 @@ zypp_load_vars() {
 # the path of an official repository below it; fails for every other address.
 zypp_split() {
   local rest
+
   [[ $1 != *' '* ]] && url_split "$1" || return 1
   [[ $_URL_SCHEME == http || $_URL_SCHEME == https || $_URL_SCHEME == ftp ]] || return 1
+
   rest=${1#*://}
   [[ $rest == */* ]] || return 1
   rest=${rest#*/}
   _ZYPP_ROOT=${1%"/$rest"}
+
   # The longest path that has the layout of a repository counts.
   while [[ ! $rest =~ ^$_ZYPP_LAYOUT ]]; do
     [[ $rest == */* ]] || return 1
     _ZYPP_ROOT+=/${rest%%/*}
     rest=${rest#*/}
   done
+
   _ZYPP_PATH=$rest
 }
 
@@ -111,11 +117,13 @@ zypp_official() {
 # zypp_read_section INDEX: records one parsed section.
 zypp_read_section() {
   local i=$1 id address line state=enabled label=kept used=no
+
   id=${_REPO_ID[i]}
   repo_entries "$i"
   zypp_address_now
   address=$_ZYPP_LAST_ADDRESS
   repo_enabled || state=disabled
+
   if [[ $id == "$_ZYPP_MARK"* ]]; then
     # This tool wrote it, whatever address it was given.
     if zypp_split "$address"; then
@@ -129,10 +137,12 @@ zypp_read_section() {
       _ZYPP_LOOKALIKES+=("[$id] in ${_REPO_FILE[i]}: $(sources_unrecognized "$address")")
     fi
   fi
+
   if [[ $label == official ]]; then
     used=yes
     zypp_official "$i"
   fi
+
   [[ $used == no || $state == disabled ]] || _ZYPP_CURRENT+=("$id $address")
   _ZYPP_LIST_FILE+=("${_REPO_FILE[i]}")
   printf -v line '%-8s  %-8s  %s  %s' "$label" "$state" "$id" "$address"
@@ -142,10 +152,12 @@ zypp_read_section() {
 backend_zypper_read_state() {
   local prefix=${_MC_ROOT%/} file i
   zypp_load_vars
+
   for file in "$prefix$_ZYPP_DIR"/*.repo; do
     [[ -f $file ]] || continue
     repo_parse "${file#"$prefix"}"
   done
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     zypp_read_section "$i"
   done
@@ -166,11 +178,13 @@ backend_zypper_has_official() {
 # Prints the repositories below the name of their file.
 backend_zypper_status() {
   local i file=''
+
   for ((i = 0; i < ${#_ZYPP_LIST_FILE[@]}; i++)); do
     if [[ ${_ZYPP_LIST_FILE[i]} != "$file" ]]; then
       file=${_ZYPP_LIST_FILE[i]}
       printf '%s\n' "$file"
     fi
+
     printf '  %s\n' "${_ZYPP_LIST_LINE[i]}"
   done
 }
@@ -197,11 +211,13 @@ backend_zypper_official_url() {
 # official repositories of the system have it; nothing for Leap.
 zypp_ports() {
   local i
+
   [[ $_MC_OS_ID == opensuse-tumbleweed ]] || return 0
   for i in ${_ZYPP_SECTIONS[@]+"${_ZYPP_SECTIONS[@]}"}; do
     [[ ! ${_ZYPP_PATH_OF[i]} =~ ^(ports/[a-z0-9_]+/) ]] || printf '%s' "${BASH_REMATCH[1]}"
     return 0
   done
+
   case $_MC_ARCH in
     x86_64) ;;
     aarch64) printf 'ports/aarch64/' ;;
@@ -239,6 +255,7 @@ backend_zypper_published() {
 # alias, with or without the prefix of the service; fails when there is none.
 zypp_default() {
   local ports name path
+
   ports=$(zypp_ports) || exit
   while read -r name path; do
     if [[ $name == "${1#openSUSE:}" ]]; then
@@ -246,6 +263,7 @@ zypp_default() {
       return 0
     fi
   done < <(distro_opensuse_repos "$ports")
+
   return 1
 }
 
@@ -253,12 +271,14 @@ zypp_default() {
 # there is none.
 zypp_find() {
   local i
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     if [[ ${_REPO_ID[i]} == "$1" ]]; then
       printf '%s' "$i"
       return 0
     fi
   done
+
   return 1
 }
 
@@ -276,10 +296,12 @@ zypp_append() {
 # Adds the default repositories that a reset must bring back.
 zypp_restore_defaults() {
   local ports name path
+
   ports=$(zypp_ports) || exit
   while read -r name path; do
     ! zypp_find "$name" >/dev/null || continue
     ! zypp_find "openSUSE:$name" >/dev/null || continue
+
     zypp_append "$name" "$_ZYPP_DIR/$name.repo" "name=$name"$'\n'"autorefresh=1"$'\n'
     _ZYPP_ROOT=''
     _ZYPP_PATH=$path
@@ -291,22 +313,26 @@ zypp_restore_defaults() {
 # of a section, or prepares one.
 zypp_pair_copy() {
   local i=$1 id copy j settings=''
+
   id=${_REPO_ID[i]}
   if ! copy=$(zypp_find "$_ZYPP_MARK$id"); then
     repo_entries "$i"
     for ((j = 0; j < ${#_REPO_E_KEY[@]}; j++)); do
       [[ ${_REPO_E_KEY[j]} == service ]] || settings+=${_REPO_E_RAW[j]}$'\n'
     done
+
     id=$_ZYPP_MARK$id
     zypp_append "$id" "$_ZYPP_DIR/${id//[^A-Za-z0-9._-]/_}.repo" "$settings"
     copy=$((${#_REPO_ID[@]} - 1))
   fi
+
   # A copy that was edited beyond recognition is rebuilt.
   if [[ -z ${_ZYPP_PATH_OF[copy]+set} ]]; then
     _ZYPP_ROOT=${_ZYPP_TREE_OF[i]}
     _ZYPP_PATH=${_ZYPP_PATH_OF[i]}
     zypp_official "$copy"
   fi
+
   _ZYPP_COPY_OF[i]=$copy
   _ZYPP_ORIGINAL_OF[copy]=$i
 }
@@ -341,10 +367,12 @@ zypp_official_address() {
 # source.
 zypp_target_address() {
   local base
+
   if [[ $_MC_TARGET_KIND == official ]]; then
     zypp_official_address "$1" "$2"
     return
   fi
+
   base=$(target_tree_url opensuse) ||
     die "$_MC_EXIT_PRECHECK" "Mirror $_MC_TARGET_ID does not carry opensuse"
   printf '%s/%s' "$base" "$2"
@@ -353,12 +381,14 @@ zypp_target_address() {
 # zypp_choose_plain INDEX: plans a repository that no service maintains.
 zypp_choose_plain() {
   local i=$1 tree path default enabled=0 current
+
   tree=${_ZYPP_TREE_OF[i]}
   path=${_ZYPP_PATH_OF[i]}
   repo_entries "$i"
   zypp_address_now
   current=$_ZYPP_LAST_ADDRESS
   ! repo_enabled || enabled=1
+
   if [[ $_MC_OPT_RESET == yes ]]; then
     enabled=0
     if default=$(zypp_default "${_REPO_ID[i]}"); then
@@ -367,14 +397,17 @@ zypp_choose_plain() {
       path=$default
     fi
   fi
+
   _ZYPP_DO[i]=render
   _ZYPP_ENABLED[i]=$enabled
+
   # Few mirrors carry debug and source packages, so a disabled repository of that
   # kind has nothing to gain from a switch.
   if [[ $_MC_TARGET_KIND != official && -n $current ]] && ((enabled == 0)) && zypp_extra "$path"; then
     _ZYPP_ADDRESS[i]=$current
     return
   fi
+
   _ZYPP_ADDRESS[i]=$(zypp_target_address "$tree" "$path")
 }
 
@@ -382,6 +415,7 @@ zypp_choose_plain() {
 # that may stand in for it. The repository is needed when either one is enabled.
 zypp_choose_service() {
   local i=$1 copy needed=0
+
   copy=${_ZYPP_COPY_OF[i]}
   if [[ $_MC_OPT_RESET == yes ]]; then
     ! zypp_default "${_REPO_ID[i]}" >/dev/null || needed=1
@@ -391,12 +425,14 @@ zypp_choose_service() {
     repo_entries "$copy"
     [[ ${_ZYPP_NEW[copy]-} == yes ]] || ! repo_enabled || needed=1
   fi
+
   _ZYPP_DO[i]=enable
   if [[ $_MC_TARGET_KIND == official ]] || ((needed == 0)); then
     _ZYPP_ENABLED[i]=$needed
     _ZYPP_DO[copy]=drop
     return
   fi
+
   _ZYPP_ENABLED[i]=0
   _ZYPP_DO[copy]=render
   _ZYPP_ENABLED[copy]=1
@@ -405,6 +441,7 @@ zypp_choose_service() {
 
 zypp_choose() {
   local i
+
   for i in ${_ZYPP_SECTIONS[@]+"${_ZYPP_SECTIONS[@]}"}; do
     [[ -z ${_ZYPP_ORIGINAL_OF[i]-} ]] || continue
     if [[ -n ${_ZYPP_COPY_OF[i]-} ]]; then
@@ -436,6 +473,7 @@ zypp_check_freshness() {
 # the official one.
 zypp_keep_official() {
   local i=$1 original
+
   log_info "[$(zypp_name "$i")] is not on $_MC_TARGET_ID; it keeps the official source"
   original=${_ZYPP_ORIGINAL_OF[i]-}
   if [[ -n $original ]]; then
@@ -443,6 +481,7 @@ zypp_keep_official() {
     _ZYPP_ENABLED[original]=1
     return
   fi
+
   _ZYPP_ADDRESS[i]=$(zypp_official_address "${_ZYPP_TREE_OF[i]}" "${_ZYPP_PATH_OF[i]}")
 }
 
@@ -450,8 +489,10 @@ zypp_keep_official() {
 # it. Disabled, debug, and source repositories may be missing.
 zypp_probe_section() {
   local i=$1 url file optional=no
+
   url=$(repo_expand "${_ZYPP_ADDRESS[i]%/}")
   file=$_MC_STAGE/repomd.$i
+
   if ((_ZYPP_ENABLED[i] == 0)) || zypp_extra "${_ZYPP_PATH_OF[i]}"; then
     optional=yes
     net_check "$url/repodata/repomd.xml" "$file.log" && return 0
@@ -459,6 +500,7 @@ zypp_probe_section() {
     [[ $_MC_TARGET_KIND == official ]] || zypp_check_freshness "$i" "$file"
     return 0
   fi
+
   case $_MC_NET_ERROR in
     unreachable) die "$_MC_EXIT_PRECHECK" "Cannot reach $url" ;;
     certificate) probe_certificate "$url" ;;
@@ -483,15 +525,19 @@ zypp_probe() {
 
 backend_zypper_resolve() {
   local i
+
   target_refuse_apt_options
   zypp_check_credentials
   [[ $_MC_OPT_RESET != yes ]] || zypp_restore_defaults
+
   for i in ${_ZYPP_SECTIONS[@]+"${_ZYPP_SECTIONS[@]}"}; do
     repo_entries "$i"
     [[ ${_REPO_ID[i]} == "$_ZYPP_MARK"* ]] || ! repo_get service || zypp_pair_copy "$i"
   done
+
   zypp_choose
   [[ $_MC_ROOT != / ]] || zypp_probe
+
   _ZYPP_MANAGED=()
   for i in ${_ZYPP_SECTIONS[@]+"${_ZYPP_SECTIONS[@]}"}; do
     [[ ${_ZYPP_DO[i]-} == drop ]] || ((${_ZYPP_ENABLED[i]:-0} == 0)) ||
@@ -506,8 +552,10 @@ backend_zypper_resolve() {
 zypp_trusted_keys() {
   local key
   local -a listed=()
+
   read -r -d '' -a listed <<<"${1//,/ }" || true # the input has no NUL terminator
   ((${#listed[@]} > 0)) || return 1
+
   for key in "${listed[@]}"; do
     [[ $key == file://* ]] ||
       { url_split "$key" && distro_opensuse_official_host "$_URL_HOST"; } || return 1
@@ -517,14 +565,17 @@ zypp_trusted_keys() {
 # Prints the settings of the section read last that weaken verification.
 zypp_unsafe_settings() {
   local key weak=()
+
   for key in gpgcheck repo_gpgcheck pkg_gpgcheck; do
     if repo_get "$key" && ! repo_true "$_REPO_FOUND"; then
       weak+=("$key")
     fi
   done
+
   if repo_get gpgkey && ! zypp_trusted_keys "$_REPO_FOUND"; then
     weak+=(gpgkey)
   fi
+
   ((${#weak[@]} == 0)) || text_join ', ' "${weak[@]}"
 }
 
@@ -532,15 +583,18 @@ zypp_unsafe_settings() {
 # system has.
 zypp_changes() {
   local i=$1 enabled=0
+
   case ${_ZYPP_DO[i]-} in
     drop) return 0 ;;
     '') return 1 ;;
   esac
+
   [[ ${_ZYPP_NEW[i]-} != yes ]] || return 0
   repo_entries "$i"
   ! repo_enabled || enabled=1
   [[ $enabled == "${_ZYPP_ENABLED[i]}" ]] || return 0
   [[ ${_ZYPP_DO[i]} == render ]] || return 1
+
   zypp_address_now
   [[ $_ZYPP_LAST_ADDRESS != "${_ZYPP_ADDRESS[i]}" || -n $(zypp_unsafe_settings) ]]
 }
@@ -559,17 +613,21 @@ TPL
 # settings of the system make it.
 zypp_render() {
   local i=$1 id name refresh unsafe j key value
+
   id=${_REPO_ID[i]}
   repo_entries "$i"
   name=$id
   ! repo_get name || name=$_REPO_FOUND
   refresh=0
   ! repo_get autorefresh || refresh=$_REPO_FOUND
+
   unsafe=$(zypp_unsafe_settings)
   [[ -z $unsafe ]] ||
     log_warn "[$id] in ${_REPO_FILE[i]}: settings that weaken verification are replaced ($unsafe)"
+
   render "$(tpl_zypper_section)" "ID=$id" "NAME=$name" "ENABLED=${_ZYPP_ENABLED[i]}" \
     "REFRESH=$refresh" "URL=${_ZYPP_ADDRESS[i]}"
+
   for ((j = 0; j < ${#_REPO_E_KEY[@]}; j++)); do
     key=${_REPO_E_KEY[j]}
     value=${_REPO_E_VALUE[j]}
@@ -589,6 +647,7 @@ zypp_render() {
         }
         ;;
     esac
+
     printf '%s\n' "${_REPO_E_RAW[j]}"
   done
 }
@@ -597,17 +656,20 @@ zypp_render() {
 # it is enabled.
 zypp_toggled() {
   local line head='' rest='' present=no
+
   while IFS= read -r line; do
     if [[ $line =~ ^enabled[[:space:]]*= ]]; then
       line=enabled=$2
       present=yes
     fi
+
     if [[ -z $head ]]; then
       head=$line$'\n'
     else
       rest+=$line$'\n'
     fi
   done < <(printf '%s' "${_REPO_BODY[$1]}")
+
   [[ $present == yes ]] || head+=enabled=$2$'\n'
   printf '%s' "${_REPO_HEAD[$1]}$head$rest"
 }
@@ -628,6 +690,7 @@ zypp_section() {
 # file in which only enabled settings change is otherwise kept as it is.
 zypp_plan_file() {
   local path=$1 i block content='' changes=no rebuild=no
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     if [[ ${_REPO_FILE[i]} == "$path" ]] && zypp_changes "$i"; then
       changes=yes
@@ -638,23 +701,29 @@ zypp_plan_file() {
 
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     [[ ${_REPO_FILE[i]} == "$path" && ${_ZYPP_DO[i]-} != drop ]] || continue
+
     # The marker keeps the line break at the end of the section.
     block=$(zypp_section "$i" && printf .)
     block=${block%.}
+
     if [[ $rebuild == yes ]]; then
       block=$(text_squeeze "$block")$'\n\n'
     fi
+
     content+=$block
   done
+
   if [[ $rebuild == no ]]; then
     plan_write "$path" "${_REPO_PREAMBLE[$path]}$content"
     return 0
   fi
+
   block=$(text_squeeze "${_REPO_PREAMBLE[$path]}")
   if [[ -z $content && -z $block ]]; then
     plan_delete "$path"
     return 0
   fi
+
   [[ -z $block ]] || content=$block$'\n\n'$content
   plan_write "$path" "$(target_header)"$'\n'"${content%$'\n'}"
 }
@@ -662,6 +731,7 @@ zypp_plan_file() {
 backend_zypper_plan() {
   local i path
   local -A planned=()
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     path=${_REPO_FILE[i]}
     [[ -z ${planned[$path]+set} ]] || continue
@@ -697,16 +767,20 @@ zypp_trial_copy() {
 # and no cache of the system is touched.
 backend_zypper_trial() {
   local dir=$_MC_STAGE/trial i file
+
   ((${#_ZYPP_MANAGED[@]} > 0)) || return 0
   mkdir -p "$dir/repos" "$dir/services" "$dir/cache"
+
   for ((i = 0; i < ${#_REPO_ID[@]}; i++)); do
     file=${_REPO_FILE[i]}
     if plan_has "$file"; then
       file=$(plan_staged "$file")
     fi
+
     # A file that the plan removes has no new content.
     [[ ! -f $file ]] || zypp_trial_copy "$file" "$dir/repos"
   done
+
   printf '[main]\nreposdir = %s\nservicesdir = %s\ncachedir = %s\n' \
     "$dir/repos" "$dir/services" "$dir/cache" >"$dir/zypp.conf"
   zypp_refresh "$dir/refresh.log" env "ZYPP_CONF=$dir/zypp.conf" zypper --non-interactive refresh
