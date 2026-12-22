@@ -15,11 +15,10 @@
  *
  * The script asks public mirrors and the official sources for files and exits
  * with status 1 when a declared tree lacks one of its files, redirects to plain
- * HTTP for it, or has an index that states no date or is more than 180 days
+ * HTTP for it, or has an index that states no date or is more than 30 days
  * older than that of the official source.
  */
 import { parseArgs } from "node:util";
-import { constants, gunzipSync } from "node:zlib";
 
 import { readMirrors } from "./lib/mirrors.ts";
 import type { Mirror } from "./lib/mirrors.ts";
@@ -142,43 +141,34 @@ function repomdDate(start: Buffer): number {
   return times.length > 0 ? Math.max(...times) : Number.NaN;
 }
 
-/** Returns the time of the last change that an Arch Linux tree states. */
-function lastUpdate(start: Buffer): number {
+/** Returns the date on the first line of a Debian mirror trace file. */
+function traceDate(start: Buffer): number {
+  return Date.parse(start.toString().split("\n")[0] ?? "");
+}
+
+/** Returns the time that a file of seconds since the epoch holds. */
+function epochSeconds(start: Buffer): number {
   const text = start.toString().trim();
 
   return /^\d+$/.test(text) ? Number(text) * 1000 : Number.NaN;
 }
 
 /**
- * Returns the time in the tar header of the first member of an
- * `APKINDEX.tar.gz`, which is the signature of the index.
- */
-function apkIndexDate(start: Buffer): number {
-  try {
-    // The start of a compressed file ends in the middle of a member.
-    const tar = gunzipSync(start, { finishFlush: constants.Z_SYNC_FLUSH });
-
-    return Number.parseInt(tar.toString("latin1", 136, 148), 8) * 1000;
-  } catch {
-    // Not compressed data, such as a web page that answers for any path.
-    return Number.NaN;
-  }
-}
-
-/**
- * The index of each tree whose date is compared, of the current release. The
- * archive tree `centos-vault` has none, as its releases no longer change. The
- * release file of a Debian suite changes only with a point release, and the
- * `updates/` of a Fedora release stays empty until that release is out, so
- * neither of those shows the age of a mirror.
+ * The file of each tree whose date is compared. A time stamp that the mirror
+ * writes when it synchronizes is used where the project has one, because an
+ * index can stay unchanged for longer than the limit; the other trees have an
+ * index of the current release that changes often. The archive tree
+ * `centos-vault` has none, as its releases no longer change. The `updates/` of a
+ * Fedora release stays empty until that release is out, so it has to be of a
+ * release that is.
  */
 const INDICES: ReadonlyMap<string, Index> = new Map([
   [
     "debian",
     {
-      file: "dists/trixie-updates/InRelease",
+      file: "project/trace/master",
       official: "https://deb.debian.org/debian",
-      published: releaseDate,
+      published: traceDate,
     },
   ],
   [
@@ -208,7 +198,7 @@ const INDICES: ReadonlyMap<string, Index> = new Map([
   [
     "rocky",
     {
-      file: "10/BaseOS/x86_64/os/repodata/repomd.xml",
+      file: "10/AppStream/x86_64/os/repodata/repomd.xml",
       official: "https://dl.rockylinux.org/pub/rocky",
       published: repomdDate,
     },
@@ -216,17 +206,17 @@ const INDICES: ReadonlyMap<string, Index> = new Map([
   [
     "almalinux",
     {
-      file: "10/BaseOS/x86_64/os/repodata/repomd.xml",
+      file: "TIME",
       official: "https://repo.almalinux.org/almalinux",
-      published: repomdDate,
+      published: epochSeconds,
     },
   ],
   [
     "centos-stream",
     {
-      file: "10-stream/BaseOS/x86_64/os/repodata/repomd.xml",
+      file: "TIME",
       official: "https://mirror.stream.centos.org",
-      published: repomdDate,
+      published: epochSeconds,
     },
   ],
   [
@@ -240,9 +230,9 @@ const INDICES: ReadonlyMap<string, Index> = new Map([
   [
     "archlinux",
     {
-      file: "lastupdate",
+      file: "lastsync",
       official: "https://geo.mirror.pkgbuild.com",
-      published: lastUpdate,
+      published: epochSeconds,
     },
   ],
   [
@@ -256,15 +246,15 @@ const INDICES: ReadonlyMap<string, Index> = new Map([
   [
     "alpine",
     {
-      file: "v3.24/main/x86_64/APKINDEX.tar.gz",
+      file: "last-updated",
       official: "https://dl-cdn.alpinelinux.org/alpine",
-      published: apkIndexDate,
+      published: epochSeconds,
     },
   ],
 ]);
 
 /** A tree is stale when its index is more days than this behind. */
-const STALE_AFTER_DAYS = 180;
+const STALE_AFTER_DAYS = 30;
 
 const DAY_MS = 86_400_000;
 
