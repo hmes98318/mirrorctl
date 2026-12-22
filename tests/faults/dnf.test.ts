@@ -418,7 +418,7 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
               assertExit(applied, 0);
               assert.match(
                 applied.stderr,
-                /lags behind the official source for \[base\]$/m,
+                /lags behind the official source for \[base\] by \d+ days$/m,
               );
             }),
           ),

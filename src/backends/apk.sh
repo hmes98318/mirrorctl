@@ -284,7 +284,7 @@ apk_check_freshness() {
   # Without the official source there is nothing to compare with.
   net_fetch "$_MC_APK_OFFICIAL_URL/$1" "$2.official" || return 0
   ! probe_lags "$(backend_apk_published "$2.official")" "$(backend_apk_published "$2")" ||
-    log_warn "$_MC_TARGET_ID lags behind the official source for ${1%/*/*}"
+    log_warn "$_MC_TARGET_ID lags behind the official source for ${1%/*/*}$_MC_PROBE_BEHIND"
 }
 
 # apk_probe_line NUMBER: makes sure the new address of an official line serves it.

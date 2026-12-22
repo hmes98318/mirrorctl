@@ -109,16 +109,23 @@ apt_accept_expired() {
   fi
 }
 
-# apt_lags URL OFFICIAL_URL SUITE: succeeds when the suite at URL is older than the
-# official one although that has been out for more than a day.
+# apt_lags URL OFFICIAL_URL SUITE: succeeds when the suite at URL is behind the
+# official one.
 apt_lags() {
-  local mirrored official
+  local mirrored official frequency=''
+
+  # Security and update suites are published often; Debian 10 and older name the
+  # former <codename>/updates.
+  case $3 in
+    *-security | *-updates | */updates) frequency=frequent ;;
+  esac
+
   apt_release "$1" "$3" || return 1
   mirrored=$(apt_release_time "$_APT_RELEASE" Date) || return 1
   # Without the official source there is nothing to compare with.
   apt_release "$2" "$3" || return 1
   official=$(apt_release_time "$_APT_RELEASE" Date) || return 1
-  probe_lags "$official" "$mirrored"
+  probe_lags "$official" "$mirrored" "$frequency"
 }
 
 # apt_check_freshness INDEX: warns when a mirror is behind, and keeps security
@@ -136,11 +143,11 @@ apt_check_freshness() {
 
   if [[ $kind == security && -z $_MC_OPT_SECURITY ]]; then
     [[ -n ${_APT_LAGGING[$suite]+set} ]] ||
-      log_warn "$url lags behind for $suite; security updates stay on $official"
+      log_warn "$url lags behind for $suite$_MC_PROBE_BEHIND; security updates stay on $official"
     _APT_E_NEW_URI[i]=$official
   else
     [[ -n ${_APT_LAGGING[$suite]+set} ]] ||
-      log_warn "$url lags behind the official source for $suite"
+      log_warn "$url lags behind the official source for $suite$_MC_PROBE_BEHIND"
   fi
 
   _APT_LAGGING[$suite]=yes

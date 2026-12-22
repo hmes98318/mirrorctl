@@ -466,7 +466,7 @@ zypp_check_freshness() {
   # Without the official source there is nothing to compare with.
   net_fetch "$_MC_ZYPP_OFFICIAL_URL/$path/repodata/repomd.xml" "$2.official" || return 0
   ! probe_lags "$(repo_published "$2.official")" "$(repo_published "$2")" ||
-    log_warn "$_MC_TARGET_ID lags behind the official source for [$(zypp_name "$i")]"
+    log_warn "$_MC_TARGET_ID lags behind the official source for [$(zypp_name "$i")]$_MC_PROBE_BEHIND"
 }
 
 # zypp_keep_official INDEX: leaves a repository that the chosen source lacks on

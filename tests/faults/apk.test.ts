@@ -288,7 +288,7 @@ void describe("apk failures", { concurrency: concurrency() }, () => {
               assertExit(applied, 0);
               assert.match(
                 applied.stderr,
-                /lags behind the official source for v3\.20\/main$/m,
+                /lags behind the official source for v3\.20\/main by \d+ days$/m,
               );
             }),
           ),

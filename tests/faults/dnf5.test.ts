@@ -10,7 +10,14 @@ import type { Container } from "../support/docker.ts";
 import { notFound, withFakeMirror } from "../support/fake-mirror.ts";
 import type { Handler } from "../support/fake-mirror.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
-import { assertExit, mirrorctl, snapshot } from "../support/mirrorctl.ts";
+import { FIXED_MIRROR } from "../support/mirror.ts";
+import {
+  assertExit,
+  mirrorctl,
+  PLAIN_SCRIPT,
+  snapshot,
+  WRITE_PLAIN_SCRIPT,
+} from "../support/mirrorctl.ts";
 import { interceptMakecache, metadata, now } from "../support/repo-faults.ts";
 
 const releases = await runsFor("fedora", ["fedora-45"]);
@@ -200,10 +207,48 @@ void describe("dnf5 failures", { concurrency: concurrency() }, () => {
             assertExit(applied, 0);
             assert.match(
               applied.stderr,
-              /lags behind the official source for \[fedora\]$/m,
+              /lags behind the official source for \[fedora\] by \d+ days$/m,
             );
           }),
         ),
+    );
+
+    // Updates are published all day, so the official one is hardly ever a day
+    // old. Both addresses are reached through the fake mirror as a proxy.
+    void test(
+      `${run.label}: updates that lag two days behind are reported although the official source just published`,
+      { skip: run.skip },
+      () => {
+        const started = now();
+
+        const published: Handler = (request, response) => {
+          const official = request.url?.startsWith(
+            "http://dl.fedoraproject.org/",
+          );
+          const age = official === true ? 1 : 49;
+
+          metadata(started - age * 3600)(request, response);
+        };
+
+        return withFakeMirror(published, (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptMakecache(container, "dnf5", 0);
+            await container.mustSh(
+              `${WRITE_PLAIN_SCRIPT} && sed -i 's#=https://dl.fedoraproject.org/#=http://dl.fedoraproject.org/#' ${PLAIN_SCRIPT}`,
+            );
+
+            const applied = await container.sh(
+              `http_proxy=${mirror.url} bash ${PLAIN_SCRIPT} apply --mirror ${FIXED_MIRROR} --dry-run`,
+            );
+
+            assertExit(applied, 0);
+            assert.match(
+              applied.stderr,
+              /lags behind the official source for \[updates\] by 2 days$/m,
+            );
+          }),
+        );
+      },
     );
   }
 });

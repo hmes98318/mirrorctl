@@ -170,7 +170,7 @@ void describe("pacman failures", { concurrency: concurrency() }, () => {
             assertExit(applied, 0);
             assert.match(
               applied.stderr,
-              /custom lags behind the official source$/m,
+              /custom lags behind the official source by \d+ days$/m,
             );
           }),
         ),

@@ -202,7 +202,7 @@ void describe("zypper failures", { concurrency: concurrency() }, () => {
             assertExit(applied, 0);
             assert.ok(
               applied.stderr.includes(
-                `custom lags behind the official source for [${main}]`,
+                `custom lags behind the official source for [${main}] by `,
               ),
               applied.stderr,
             );

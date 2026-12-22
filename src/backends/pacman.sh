@@ -177,7 +177,7 @@ pacman_probe() {
 
   ! probe_lags "$(backend_pacman_published "$file.official")" \
     "$(backend_pacman_published "$file.mirror")" ||
-    log_warn "$_MC_TARGET_ID lags behind the official source"
+    log_warn "$_MC_TARGET_ID lags behind the official source$_MC_PROBE_BEHIND"
 }
 
 backend_pacman_resolve() {

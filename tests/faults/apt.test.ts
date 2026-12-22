@@ -306,29 +306,32 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
     }
 
     // All addresses are reached through the fake mirror as a proxy, which makes
-    // it the official source too and fixes both publication dates.
+    // it the official source too and fixes both publication dates. The hours say
+    // how long ago the official source and the mirrored security suite were
+    // published.
+    const officialSecurity = "http://deb.debian.org/debian-security";
+    const mirroredSecurity = plain(treeOf(FIXED, "debian-security"));
     const ages = [
-      { official: 72, security: "http://deb.debian.org/debian-security" },
-      {
-        official: 1,
-        security: plain(treeOf(FIXED, "debian-security")),
-      },
+      { official: 72, mirrored: 240, security: officialSecurity },
+      { official: 1, mirrored: 721, security: officialSecurity },
+      { official: 1, mirrored: 12, security: mirroredSecurity },
     ];
 
-    for (const { official, security } of ages) {
+    for (const { official, mirrored, security } of ages) {
       void test(
-        `${run.label}: security updates that lag ${String(official)} hours behind come from ${security}`,
+        `${run.label}: security updates published ${String(mirrored)} hours ago, ${String(official)} hours officially, come from ${security}`,
         { skip: run.skip },
         () => {
+          const started = Date.now();
           const hoursAgo = (hours: number) =>
-            new Date(Date.now() - hours * 3_600_000);
+            new Date(started - hours * 3_600_000);
 
           const published = (url: string) => {
-            if (url.startsWith("http://deb.debian.org/")) {
-              return hoursAgo(official);
-            }
+            const behind =
+              !url.startsWith("http://deb.debian.org/") &&
+              url.includes("debian-security");
 
-            return hoursAgo(url.includes("debian-security") ? 240 : official);
+            return hoursAgo(behind ? mirrored : official);
           };
 
           return withFakeMirror(repository(published), (mirror) =>
@@ -353,6 +356,52 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
                 ),
               );
               assert.ok(sources.includes(`\nURIs: ${security}\n`), sources);
+            }),
+          );
+        },
+      );
+    }
+
+    // The official source has just published every suite. A suite of updates
+    // lags after a day, any other after a week.
+    const stale = [
+      { hours: 49, reported: ["trixie-updates 2 days"] },
+      { hours: 193, reported: ["trixie 8 days", "trixie-updates 8 days"] },
+    ];
+
+    for (const { hours, reported } of stale) {
+      void test(
+        `${run.label}: a mirror whose suites are ${String(hours)} hours old is reported for ${reported.join(" and ")}`,
+        { skip: run.skip },
+        () => {
+          const started = Date.now();
+
+          const published = (url: string) => {
+            const age = url.startsWith("http://deb.debian.org/") ? 1 : hours;
+
+            return new Date(started - age * 3_600_000);
+          };
+
+          return withFakeMirror(repository(published), (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const planned = await container.sh(
+                proxied(mirror.url, `apply --mirror ${FIXED_MIRROR} --dry-run`),
+              );
+
+              assertExit(planned, 0);
+              const warnings = [
+                ...planned.stderr.matchAll(
+                  /lags behind the official source for (\S+) by (\d+ days?)$/gm,
+                ),
+              ].map((match) => `${String(match[1])} ${String(match[2])}`);
+
+              assert.deepEqual(warnings.sort(), reported);
+              assert.match(
+                planned.stderr,
+                /lags behind for trixie-security by \d+ days?; security updates stay on/,
+              );
             }),
           );
         },

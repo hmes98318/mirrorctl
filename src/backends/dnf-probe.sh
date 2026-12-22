@@ -80,12 +80,13 @@ dnf_baseurl() {
 # dnf_check_freshness NUMBER FILE: warns when the mirror that served the
 # repomd.xml in FILE is behind the official source.
 dnf_check_freshness() {
-  local k=$1 official
+  local k=$1 official frequency=''
+  [[ ${_DNF_E_ID[k]} != updates* ]] || frequency=frequent
   official=$_MC_DNF_OFFICIAL_URL/$(repo_expand "${_DNF_E_PATH[k]}")repodata/repomd.xml
   # Without the official source there is nothing to compare with.
   net_fetch "$official" "$2.official" || return 0
-  ! probe_lags "$(backend_dnf_published "$2.official")" "$(backend_dnf_published "$2")" ||
-    log_warn "$_MC_TARGET_ID lags behind the official source for [${_DNF_E_ID[k]}]"
+  ! probe_lags "$(backend_dnf_published "$2.official")" "$(backend_dnf_published "$2")" "$frequency" ||
+    log_warn "$_MC_TARGET_ID lags behind the official source for [${_DNF_E_ID[k]}]$_MC_PROBE_BEHIND"
 }
 
 # dnf_probe_optional NUMBER URL: moves a repository that a mirror may well lack
