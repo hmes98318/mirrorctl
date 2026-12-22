@@ -18,6 +18,14 @@ distro_alpine_init() {
   _MC_BACKEND=apk
   _MC_APK_BRANCH=v$release
   _MC_APK_OFFICIAL_URL=https://dl-cdn.alpinelinux.org/alpine
+
+  # A mirror writes this each time it synchronizes; the indexes of a release can
+  # stay unchanged for days.
+  if [[ $_MC_EOL != yes ]]; then
+    _MC_FRESH_FILE='last-updated'
+    _MC_FRESH_FORMAT=epoch
+    _MC_FRESH_GRACE=no
+  fi
 }
 
 # distro_alpine_trees HOST KIND: describes the Alpine tree to the recognition of

@@ -22,6 +22,11 @@ distro_almalinux_init() {
   _MC_DNF_TREE=almalinux
   _MC_DNF_OFFICIAL_URL=https://repo.almalinux.org/almalinux
   _MC_DNF_GPGKEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-$key
+
+  # The time of the last synchronization.
+  _MC_FRESH_FILE=TIME
+  _MC_FRESH_FORMAT=epoch
+  _MC_FRESH_GRACE=no
 }
 
 # distro_almalinux_trees HOST KIND: names the trees of the mirror catalog that serve

@@ -262,7 +262,7 @@ survey_by_speed() {
 
     (
       _MC_PROBE_LIMIT=$_MC_AUTO_DOWNLOAD_LIMIT
-      survey_measure "$id" "$number" '' "$release"
+      survey_measure "$id" "$number" "$release" ''
     ) >"$_MC_STAGE/survey.$number.result" &
 
     ((number % _MC_SURVEY_PARALLEL == 0)) || continue
@@ -362,37 +362,34 @@ flow_list() {
   survey_note_narrowed
 }
 
-# survey_status PUBLISHED OFFICIAL: prints how a mirror compares to the official
-# source, given the publication times of both.
-survey_status() {
-  if [[ -z $1 || -z $2 ]]; then
-    printf unknown
-  elif probe_lags "$2" "$1"; then
-    printf behind
-  else
-    printf current
-  fi
-}
-
-# survey_measure MIRROR NUMBER OFFICIAL RELEASE: writes one result line,
-# "SPEED MIRROR PUBLISHED STATUS", with the speed in bytes per second and 0 for
-# a mirror that cannot be used.
+# survey_measure MIRROR NUMBER RELEASE FRESHNESS: writes one result line,
+# "SPEED MIRROR UPDATED PROBLEM", with the speed in bytes per second and 0 for a
+# mirror that cannot be used. UPDATED is the time that the file FRESHNESS states,
+# which is not read when the argument is empty, and PROBLEM is why the mirror
+# cannot be used; each is "-" when there is none.
 survey_measure() {
-  local id=$1 file=$_MC_STAGE/survey.$2 official=$3 url data speed published=''
+  local id=$1 file=$_MC_STAGE/survey.$2 release=$3 freshness=$4 url data speed updated=''
+
   url=$(mirror_tree_url "$id" "$(backend mirror_key)")
-  if ! net_fetch "$url/$4" "$file.release"; then
+
+  if ! net_fetch "$url/$release" "$file.release"; then
     printf '0 %s - %s\n' "$id" "$_MC_NET_ERROR"
     return
   fi
 
-  published=$(backend published "$file.release") || published=''
+  if [[ $freshness == "$release" ]]; then
+    updated=$(fresh_time "$file.release") || updated=''
+  elif [[ -n $freshness ]] && net_fetch "$url/$freshness" "$file.fresh"; then
+    updated=$(fresh_time "$file.fresh") || updated=''
+  fi
+
   if ! data=$(backend speed_data "$file.release") ||
     ! speed=$(net_speed "$url/$data" "$file.data"); then
     printf '0 %s - incomplete\n' "$id"
     return
   fi
 
-  printf '%s %s %s %s\n' "$speed" "$id" "${published:--}" "$(survey_status "$published" "$official")"
+  printf '%s %s %s -\n' "$speed" "$id" "${updated:--}"
 }
 
 # survey_speed BYTES_PER_SECOND: prints a speed for people.
@@ -411,8 +408,34 @@ survey_report_progress() {
     log_info "Measured $1 of ${#_MC_SURVEY_IDS[@]} mirrors"
 }
 
+# survey_table REFERENCE FILE...: prints the result lines of survey_measure in
+# FILE, the fastest first, with how far each mirror is behind REFERENCE.
+survey_table() {
+  local reference=$1 speed id updated problem shown status days
+  shift
+
+  printf '%s%-16s %-3s %-11s %-21s %s%s\n' "$_MC_C_BOLD" MIRROR CC SPEED UPDATED STATUS "$_MC_C_OFF"
+
+  while read -r speed id updated problem; do
+    shown=-
+    ((speed == 0)) || shown=$(survey_speed "$speed")
+    status=$problem
+
+    if [[ $updated == - ]]; then
+      [[ $problem != - ]] || status=unknown
+    elif days=$(fresh_days "$updated" "$reference"); then
+      status=current
+      ((days == 0)) || status="behind ${days}d"
+      ((days <= _MC_FRESH_LIMIT)) || status=$_MC_C_RED$status$_MC_C_OFF
+    fi
+
+    [[ $updated == - ]] || updated=$(date -u -d "@$updated" '+%Y-%m-%d %H:%M UTC')
+    printf '%-16s %-3s %-11s %-21s %s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" "$shown" "$updated" "$status"
+  done < <(cat "$@" | sort -rn)
+}
+
 flow_test() {
-  local id release official='' number=0 speed published status shown
+  local id release freshness reference number=0 updated
   local -a files=()
 
   preflight test
@@ -433,16 +456,16 @@ flow_test() {
   [[ $_MC_OPT_ALL == yes ]] || survey_fastest
 
   release=$(backend speed_release)
-  if net_fetch "$(backend official_url)/$release" "$_MC_STAGE/survey.official"; then
-    official=$(backend published "$_MC_STAGE/survey.official") || official=''
-  else
-    log_warn "The official source cannot be reached; mirror ages are not compared"
-  fi
+  freshness=$(fresh_file)
+  reference=$(fresh_official) || {
+    reference=''
+    log_warn "The official source cannot be reached; mirrors are compared with the newest one"
+  }
 
   log_step "Testing mirrors"
   for id in "${_MC_SURVEY_IDS[@]}"; do
     number=$((number + 1))
-    survey_measure "$id" "$number" "$official" "$release" >"$_MC_STAGE/survey.$number.result" &
+    survey_measure "$id" "$number" "$release" "$freshness" >"$_MC_STAGE/survey.$number.result" &
     files+=("$_MC_STAGE/survey.$number.result")
 
     if ((number % _MC_SURVEY_PARALLEL == 0)); then
@@ -454,13 +477,13 @@ flow_test() {
   wait
   ((number % _MC_SURVEY_PARALLEL == 0)) || survey_report_progress "$number"
 
-  printf '%s%-16s %-3s %-11s %-21s %s%s\n' "$_MC_C_BOLD" MIRROR CC SPEED PUBLISHED STATUS "$_MC_C_OFF"
-  while read -r speed id published status; do
-    shown=-
-    ((speed == 0)) || shown=$(survey_speed "$speed")
-    [[ $published == - ]] || published=$(date -u -d "@$published" '+%Y-%m-%d %H:%M UTC')
-    printf '%-16s %-3s %-11s %-21s %s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" "$shown" "$published" "$status"
-  done < <(cat "${files[@]}" | sort -rn)
+  if [[ -z $reference ]]; then
+    while read -r _ _ updated _; do
+      [[ $updated == - ]] || ((updated <= ${reference:-0})) || reference=$updated
+    done < <(cat "${files[@]}")
+  fi
+
+  survey_table "$reference" "${files[@]}"
 
   if [[ $_MC_SURVEY_LIMITED == yes ]]; then
     # The interface shows this too, and it takes no options.

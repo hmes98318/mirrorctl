@@ -16,6 +16,15 @@ distro_debian_init() {
   esac
 
   [[ $_MC_OS_VERSION != 10 && $_MC_OS_VERSION != 11 ]] || _MC_EOL=yes
+
+  # A mirror writes this each time it synchronizes; a suite can stay unchanged for
+  # months. An ended release is told by its release file.
+  if [[ $_MC_EOL != yes ]]; then
+    _MC_FRESH_FILE=project/trace/master
+    _MC_FRESH_FORMAT='date'
+    _MC_FRESH_GRACE=no
+  fi
+
   _MC_BACKEND=apt
   _MC_APT_CODENAME=$codename
   _MC_APT_COMPONENTS='main contrib non-free non-free-firmware'

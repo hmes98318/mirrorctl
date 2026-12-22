@@ -18,6 +18,9 @@ distro_rocky_init() {
   _MC_DNF_TREE=rocky
   _MC_DNF_OFFICIAL_URL=https://dl.rockylinux.org/pub/rocky
   _MC_DNF_DEFAULTS='baseos appstream extras'
+
+  # AppStream is published more often than the repository of the speed test.
+  _MC_FRESH_FILE="$major/AppStream/{{ARCH}}/os/repodata/repomd.xml"
 }
 
 # distro_rocky_trees HOST KIND: names the trees of the mirror catalog that serve

@@ -31,6 +31,7 @@ distro_opensuse_tumbleweed_init() {
   # The official source publishes all the time, so a mirror lags behind by its
   # distance to it.
   _MC_PROBE_CONTINUOUS=yes
+  _MC_FRESH_GRACE=no
 }
 
 # distro_opensuse_trees HOST KIND: describes the openSUSE tree to the recognition

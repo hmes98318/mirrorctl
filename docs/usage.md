@@ -105,6 +105,16 @@ bash mirrorctl.sh list --country TW
 bash mirrorctl.sh test --country TW
 ```
 
+`test` 的 `UPDATED` 是鏡像最後一次更新的時間，`STATUS` 是與官方來源比較的結果（[判定方式](architecture.md#鏡像新鮮度)）：
+
+| `STATUS`             | 意義                                       |
+| -------------------- | ------------------------------------------ |
+| `current`            | 落後不超過 24 小時                         |
+| `behind 3d`          | 落後 3 天；超過 7 天的以紅色顯示           |
+| `unknown`            | 讀不到鏡像的更新時間                       |
+| `incomplete`         | 缺少測速要下載的索引                       |
+| `missing` 等連線錯誤 | 沒有本系統的版本、憑證驗證失敗，或無法連線 |
+
 再用 ID 預覽並切換到那個鏡像：
 
 ```bash

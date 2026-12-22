@@ -43,6 +43,11 @@ distro_centos_init() {
   else
     _MC_DNF_TREE=centos-stream
     _MC_DNF_OFFICIAL_URL=https://mirror.stream.centos.org
+    # The time of the last synchronization. The vault of ended releases keeps an
+    # old one, so only the release files can judge it.
+    _MC_FRESH_FILE=TIME
+    _MC_FRESH_FORMAT=epoch
+    _MC_FRESH_GRACE=no
   fi
 }
 

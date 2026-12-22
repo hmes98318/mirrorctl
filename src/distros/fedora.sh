@@ -25,6 +25,9 @@ distro_fedora_init() {
     _MC_EOL=yes
     _MC_DNF_ARCHIVE_URL=https://archives.fedoraproject.org/pub/archive/fedora/linux
     _MC_DNF_OFFICIAL_URL=$_MC_DNF_ARCHIVE_URL
+  else
+    # Updates, which the speed test reads, are published all day.
+    _MC_FRESH_GRACE=no
   fi
 }
 

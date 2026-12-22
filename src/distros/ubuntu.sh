@@ -18,6 +18,13 @@ distro_ubuntu_init() {
   esac
 
   [[ $_MC_OS_VERSION != 18.04 && $_MC_OS_VERSION != 20.04 ]] || _MC_EOL=yes
+
+  # The release itself never changes again, while updates are published all day.
+  if [[ $_MC_EOL != yes ]]; then
+    _MC_FRESH_FILE=dists/$codename-updates/InRelease
+    _MC_FRESH_GRACE=no
+  fi
+
   _MC_BACKEND=apt
   _MC_APT_CODENAME=$codename
   _MC_APT_COMPONENTS='main restricted universe multiverse'

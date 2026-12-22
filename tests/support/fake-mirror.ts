@@ -60,6 +60,32 @@ export function repository(
   };
 }
 
+/** Time that the fake mirror takes to answer a latency check that is not quick. */
+const SLOW_MILLISECONDS = 700;
+
+/**
+ * Passes the latency checks of the chosen hosts to the handler at once, and
+ * those of all others later. Every other request is passed on at once. This
+ * decides which mirrors are measured when there are more than mirrorctl takes.
+ */
+export function quickFor(hosts: RegExp, handler: Handler): Handler {
+  return (request, response) => {
+    // BusyBox wget cannot send HEAD, so it asks for the first byte.
+    const check =
+      request.method === "HEAD" || request.headers.range === "bytes=0-0";
+
+    if (!check || hosts.test(request.url ?? "")) {
+      handler(request, response);
+
+      return;
+    }
+
+    setTimeout(() => {
+      handler(request, response);
+    }, SLOW_MILLISECONDS);
+  };
+}
+
 /** Serves a handler while the body runs. */
 export async function withFakeMirror(
   handler: Handler,

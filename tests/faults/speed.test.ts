@@ -10,7 +10,11 @@ import { describe, test } from "node:test";
 
 import { WITHOUT_CURL } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
-import { repository, withFakeMirror } from "../support/fake-mirror.ts";
+import {
+  quickFor,
+  repository,
+  withFakeMirror,
+} from "../support/fake-mirror.ts";
 import type { Handler } from "../support/fake-mirror.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
 import type { TestRun } from "../support/matrix.ts";
@@ -27,9 +31,6 @@ const DELAY_MILLISECONDS = 300;
 // download was timed as shorter than one second.
 const FASTEST = 10;
 const SLOWEST_ABOVE = 3;
-
-/** Time that the fake mirror takes to answer a latency check that is not quick. */
-const SLOW_MILLISECONDS = 700;
 
 /** The mirror whose download is timed. */
 const TIMED = new RegExp(`//${literal(hostOf(TAIWAN))}/`);
@@ -97,28 +98,6 @@ function slowIndex(index: RegExp): Handler {
     setTimeout(() => {
       response.writeHead(200).end(Buffer.alloc(INDEX_BYTES));
     }, DELAY_MILLISECONDS);
-  };
-}
-
-/**
- * Passes the latency checks of the chosen hosts to the handler at once, and
- * those of all others later. Every other request is passed on at once.
- */
-function quickFor(hosts: RegExp, handler: Handler): Handler {
-  return (request, response) => {
-    // BusyBox wget cannot send HEAD, so it asks for the first byte.
-    const check =
-      request.method === "HEAD" || request.headers.range === "bytes=0-0";
-
-    if (!check || hosts.test(request.url ?? "")) {
-      handler(request, response);
-
-      return;
-    }
-
-    setTimeout(() => {
-      handler(request, response);
-    }, SLOW_MILLISECONDS);
   };
 }
 
