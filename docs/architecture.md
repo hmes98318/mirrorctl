@@ -13,7 +13,7 @@
 
 **非目標**
 
-- 不替換第三方套件庫（Docker、PostgreSQL、EPEL 等），一律原樣保留
+- 不替換第三方套件庫（Docker、PostgreSQL 等），一律原樣保留；唯一的例外是 [EPEL](#epel)
 - 不支援訂閱制套件庫與 RHEL
 - 不處理語言套件鏡像（PyPI、npm 等）
 - 不做系統升級、不關閉防火牆或 SELinux、不安裝其他軟體
@@ -320,6 +320,14 @@ gpgkey={{GPGKEY}}
 - CentOS Linux 7、8 與 CentOS Stream 8 的官方來源是 `vault.centos.org` 的 `baseurl`（原廠的 `mirrorlist` 已失效），鏡像目錄是 `centos-vault`。非 x86_64 的 CentOS 7 在 `altarch/` 下。
 - `--reset` 讓官方區段回到預設啟用狀態，缺少的預設套件庫（`baseos`、`appstream`、`extras`；CentOS 7 是 `base`、`updates`、`extras`）依模板補回原廠檔案。
 
+#### EPEL
+
+Rocky Linux、AlmaLinux 與 CentOS Stream 的 EPEL 8、9、10 視為官方套件庫，跟著發行版一起切換：它由 Fedora 專案維護，換鏡像站的使用者通常預期包含它。CentOS Linux 7、8 沒有仍在更新的 EPEL，Fedora 沒有 EPEL，`epel-cisco-openh264` 由 Cisco 提供、鏡像不得複製，三者都不在範圍內。系統沒有安裝 `epel-release` 時絕不新增 EPEL 的區段，`--reset` 也一樣，它只讓已存在的 `epel` 與 `epel-next` 回到啟用。
+
+EPEL 有自己的套件庫樹（清單鍵 `epel`）、官方位址（`https://dl.fedoraproject.org/pub/epel`）與官方主機（`fedoraproject.org`），原廠的官方來源是 `metalink=`。鏡像上的路徑是 `<releasever>/Everything/<basearch>/`；EPEL 10 起寫成 `$releasever${stream:+s}`，CentOS Stream 因此使用 `10s`、其他發行版使用 `10`，寫入的 `baseurl=` 保留這個寫法，由 dnf 展開。
+
+EPEL 不影響鏡像能不能用：目標位置沒有某個 EPEL 套件庫，或它的 `repomd.xml` 落後超過 7 天時，只有那個套件庫維持官方來源並告知，其他套件庫照常切換，`--mirror auto` 也不因此淘汰鏡像。自訂的 `--mirror` 網址只指向發行版的套件庫樹，EPEL 使用官方來源。從 `metalink=` 改為 `baseurl=` 後，`repomd.xml` 失去 metalink 提供的雜湊比對，與其他官方套件庫的取捨相同；套件本身仍以本機金鑰驗章。
+
 **dnf5（Fedora）**：只產生覆寫檔，原廠定義不動，啟用狀態沿用系統原設定。只覆寫系統定義中存在的官方 repo ID。系統原設定指原廠定義加上其他覆寫檔的結果：定義依 `reposdir` 的順序（`/etc/yum.repos.d`、`/etc/distro.repos.d`、`/usr/share/dnf5/repos.d`）讀取，同一 ID 以第一個定義為準；覆寫檔依檔名順序套用，`/etc` 的同名檔取代 `/usr/share` 的，區段名稱可以是萬用字元。
 
 ```text
@@ -430,7 +438,7 @@ mirror twds TW company 'Taiwan Digital Streaming' \
 
 更新清單的方式見[開發指南](development.md#鏡像清單)。
 
-套件庫樹的鍵有 `debian`、`debian-security`、`ubuntu`、`ubuntu-ports`、`rocky`、`almalinux`、`centos-stream`、`centos-vault`、`fedora`（含有 `releases/` 與 `updates/` 的目錄）、`archlinux`、`opensuse`、`alpine`。
+套件庫樹的鍵有 `debian`、`debian-security`、`ubuntu`、`ubuntu-ports`、`rocky`、`almalinux`、`centos-stream`、`centos-vault`、`fedora`（含有 `releases/` 與 `updates/` 的目錄）、`epel`、`archlinux`、`opensuse`、`alpine`。
 
 清單外的鏡像以完整網址交給 `--mirror`，含 `://` 的值就是網址。網址指向本系統的主要套件庫樹（apt 依架構是 `debian`、`ubuntu` 或 `ubuntu-ports`），原樣寫入，只去掉結尾斜線。不屬於這棵樹的條目（Debian 的安全性來源、混合架構 Ubuntu 的另一棵樹）使用官方來源；Debian 的安全性來源要換時以 `--security <url>` 指定。要求填樹的網址而不是鏡像根目錄，是因為清單中超過兩成的套件庫樹不在以鍵命名的目錄裡（例如 Fedora 的 `fedora/linux`），根目錄接固定樹名的寫法表達不了。
 
@@ -516,13 +524,13 @@ mirrorctl 自己送出的請求（延遲檢查、套用前探測、下載與測�
 | apk                | `<branch>/<repo>/<arch>/APKINDEX.tar.gz`                                                  |
 
 - apt 要同時查架構索引：`Release` 列出某個架構不代表索引存在（例如 `archive.ubuntu.com` 的 Ubuntu 24.04 列出 arm64，索引卻是 404），各鏡像站收錄的架構也不一致。要查的是 apt 為該條目讀取的架構：條目以 `arch=` 或 `Architectures:` 列出的架構，沒有列出時是系統的架構。混合架構的 Ubuntu 因此能讓不同架構的條目分別指向 `ubuntu` 與 `ubuntu-ports`。
-- dnf 系列與 zypper 探測網址前，依系統解析 `$releasever`、`$basearch`、`$stream` 等變數，`vars`（zypper 是 `vars.d`）目錄的設定優先。啟用中的套件庫在目標位置不存在時中止，停用中的維持官方來源。
+- dnf 系列與 zypper 探測網址前，依系統解析 `$releasever`、`$basearch`、`$stream` 等變數，`vars`（zypper 是 `vars.d`）目錄的設定優先；`${name:+word}` 與 `${name:-word}` 依 dnf 的意義展開。啟用中的套件庫在目標位置不存在時中止（[EPEL](#epel) 改為維持官方來源），停用中的維持官方來源。
 - 新鮮度：逐套件庫比較官方與目標位置的發布時間，即 `InRelease` 的 `Date`、`repomd.xml` 內最新的 `timestamp` 或索引時間；pacman 比較鏡像根目錄的 `lastupdate`（最後一次內容變動的時間）。apk 的索引時間是 `APKINDEX.tar.gz` 第一個成員（簽章）的 tar 標頭時間；這裡問的是這個套件庫的內容新不新，整個鏡像是否還在同步另看[新鮮度檔](#鏡像新鮮度)。鏡像時間早於官方時間，而且符合下表的條件才算落後，警告附上落後的天數（無條件捨去，未滿一天不列）。一般套件庫落後時只警告；官方來源連不上時不比較。
 
-  | 索引                                                                                                                                 | 落後的條件                                          |
-  | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- |
-  | 發布頻繁：apt 的 `-security` 與 `-updates`（含 Debian 10 以前的 `<代號>/updates`）、dnf 的 `updates` 系列、Arch、openSUSE Tumbleweed | 兩者相差超過 24 小時                                |
-  | 其他                                                                                                                                 | 兩者相差超過 7 天，或官方的新版本已發布超過 24 小時 |
+  | 索引                                                                                                                                        | 落後的條件                                          |
+  | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+  | 發布頻繁：apt 的 `-security` 與 `-updates`（含 Debian 10 以前的 `<代號>/updates`）、dnf 的 `updates` 系列與 EPEL、Arch、openSUSE Tumbleweed | 兩者相差超過 24 小時                                |
+  | 其他                                                                                                                                        | 兩者相差超過 7 天，或官方的新版本已發布超過 24 小時 |
 
   發布頻繁的索引，官方最新的版本幾乎永遠不滿一天；若只看官方版本發布多久，停滯再久的鏡像也會判為跟得上。官方剛發布、鏡像還沒輪到同步時，這類索引可能被誤判；安全性來源只是暫時留在官方，偏向安全的一側。
 

@@ -20,6 +20,16 @@ import { plannedContent, plannedFiles } from "../support/output.ts";
 /** A mirror that has no tree for the vault of the ended release CentOS 7. */
 const LACKING = mirrorWithout("centos-vault");
 
+/** A mirror of Rocky Linux that does not carry EPEL. */
+const WITHOUT_EPEL = mirrorWithout("epel", "rocky");
+
+/** The official address of EPEL in a repository file. */
+const EPEL_METALINK =
+  "metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch";
+
+/** A copy of a sample root that a test may change. */
+const COPY = "/tmp/root";
+
 const hosts = [
   ...(await runsFor("rocky", ["rocky-9"])),
   // The oldest Bash among the supported releases.
@@ -50,7 +60,7 @@ void describe("dnf repository files", { concurrency: concurrency() }, () => {
 Package manager: dnf
 
 /etc/yum.repos.d/epel.repo
-  kept      enabled   epel  metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
+  official  enabled   epel  metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
 /etc/yum.repos.d/rocky.repo
   official  enabled   baseos  mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=BaseOS-$releasever$rltype
   official  enabled   crb  mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=CRB-$releasever$rltype
@@ -73,8 +83,21 @@ Package manager: dnf
 
           assertExit(result, 0);
           assert.deepEqual(plannedFiles(result.stdout), [
+            "/etc/yum.repos.d/epel.repo",
             "/etc/yum.repos.d/rocky.repo",
           ]);
+          assert.equal(
+            plannedContent(result.stdout, "/etc/yum.repos.d/epel.repo"),
+            `# Managed by mirrorctl, mirror: ${FIXED.id}
+[epel]
+name=Extra Packages for Enterprise Linux $releasever - $basearch
+#${EPEL_METALINK}
+baseurl=${treeOf(FIXED, "epel")}/$releasever/Everything/$basearch/
+enabled=1
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9
+`,
+          );
           assert.equal(
             plannedContent(result.stdout, "/etc/yum.repos.d/rocky.repo"),
             `# Managed by mirrorctl, mirror: ${FIXED.id}
@@ -375,6 +398,115 @@ enabled=0
             baseos,
           );
           assert.equal(plannedFiles(result.stdout).length, 9);
+        }),
+    );
+
+    void test(
+      `${run.label}: a mirror without EPEL leaves EPEL on the official source`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          const result = await mirrorctl(
+            container,
+            `apply --root /roots/rocky-9-custom --mirror ${WITHOUT_EPEL.id} --dry-run`,
+          );
+
+          assertExit(result, 0);
+          assert.deepEqual(plannedFiles(result.stdout), [
+            "/etc/yum.repos.d/rocky.repo",
+          ]);
+          assert.match(
+            result.stdout,
+            /\[epel\] is not on [a-z0-9-]+; it keeps the official source$/m,
+          );
+        }),
+    );
+
+    void test(
+      `${run.label}: switching back points EPEL at the official source`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          await container.mustSh(`cp -r /roots/rocky-9-custom ${COPY}`);
+          await container.writeFile(
+            `${COPY}/etc/yum.repos.d/epel.repo`,
+            `[epel]
+name=EPEL
+#${EPEL_METALINK}
+baseurl=${treeOf(FIXED, "epel")}/$releasever/Everything/$basearch/
+enabled=1
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9
+`,
+          );
+
+          const result = await mirrorctl(
+            container,
+            `apply --root ${COPY} --mirror official --dry-run`,
+          );
+
+          assertExit(result, 0);
+          assert.match(
+            plannedContent(result.stdout, "/etc/yum.repos.d/epel.repo"),
+            /^metalink=https:\/\/mirrors\.fedoraproject\.org\/metalink\?repo=epel-\$releasever&arch=\$basearch$/m,
+          );
+        }),
+    );
+
+    void test(
+      `${run.label}: --reset enables EPEL again`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          await container.mustSh(
+            `cp -r /roots/rocky-9-custom ${COPY} && sed -i 's/^enabled=1$/enabled=0/' ${COPY}/etc/yum.repos.d/epel.repo`,
+          );
+
+          const result = await mirrorctl(
+            container,
+            `apply --root ${COPY} --reset --dry-run`,
+          );
+
+          assertExit(result, 0);
+          assert.match(
+            plannedContent(result.stdout, "/etc/yum.repos.d/epel.repo"),
+            /^enabled=1$/m,
+          );
+        }),
+    );
+
+    void test(
+      `${run.label}: EPEL 10 keeps the branch of CentOS Stream in its address`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          await container.mustSh(`cp -r /roots/centos-stream-10 ${COPY}`);
+          await container.writeFile(
+            `${COPY}/etc/yum.repos.d/epel.repo`,
+            `[epel]
+name=EPEL
+#baseurl=https://download.example/pub/epel/$releasever\${stream:+s}/Everything/$basearch/
+metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever\${stream:+s}&arch=$basearch
+`,
+          );
+
+          const result = await mirrorctl(
+            container,
+            `apply --root ${COPY} --mirror ${FIXED_MIRROR} --dry-run`,
+          );
+
+          assertExit(result, 0);
+          const planned = plannedContent(
+            result.stdout,
+            "/etc/yum.repos.d/epel.repo",
+          );
+
+          assert.ok(
+            planned.includes(
+              `\nbaseurl=${treeOf(FIXED, "epel")}/$releasever\${stream:+s}/Everything/$basearch/\n`,
+            ),
+            planned,
+          );
         }),
     );
   }

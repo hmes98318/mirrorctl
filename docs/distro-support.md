@@ -23,7 +23,7 @@
 | 對象                                                              | 原因                                                                                                                 |
 | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | RHEL                                                              | 沒有可切換的公開官方套件庫：BaseOS 與 AppStream 隨訂閱提供，`redhat.repo` 由 subscription-manager 產生並覆蓋手動修改 |
-| EPEL 與其他第三方套件庫                                           | 只處理發行版官方套件庫；既有設定原樣保留                                                                             |
+| EPEL 以外的第三方套件庫                                           | 只處理發行版官方套件庫；既有設定原樣保留                                                                             |
 | Linux Mint、Kali、Manjaro、Oracle Linux、Raspberry Pi OS 等衍生版 | 需要各自的模板                                                                                                       |
 | Arch Linux ARM                                                    | 沒有官方容器映像可驗收                                                                                               |
 | Debian testing / sid、Ubuntu 非 LTS 版本                          | 範圍外                                                                                                               |
@@ -87,6 +87,20 @@
 | 金鑰     | 9 為 `RPM-GPG-KEY-centosofficial`，10 為 `...-SHA256`；`extras-common` 用 `RPM-GPG-KEY-CentOS-SIG-Extras-SHA512` |
 | 路徑鍵   | `centos-stream`；EOL 的 8 用 `centos-vault` 下的 `8-stream`                                                      |
 | 未驗證   | TWDS 以外鏡像站的 `extras-common`（SIG 套件庫）路徑                                                              |
+
+### EPEL
+
+| 項目     | 內容                                                                                                                                                       |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 範圍     | Rocky Linux、AlmaLinux、CentOS Stream 的 EPEL 8、9、10；安裝了 `epel-release` 才會處理                                                                     |
+| 管理檔案 | `epel.repo`、`epel-testing.repo`；8 另有 `epel-modular.repo`、`epel-testing-modular.repo`，CentOS Stream 9 另有 `epel-next.repo`、`epel-next-testing.repo` |
+| 預設啟用 | `epel`；CentOS Stream 9 另有 `epel-next`                                                                                                                   |
+| 官方來源 | `metalink=https://mirrors.fedoraproject.org/metalink?repo=...`                                                                                             |
+| 金鑰     | `RPM-GPG-KEY-EPEL-<主版本>`                                                                                                                                |
+| 路徑鍵   | `epel`（常見目錄是 `epel`、`fedora-epel`、`fedora/epel`）                                                                                                  |
+| 未驗證   | `testing`、`next` 與 `Modular` 套件庫在各鏡像站的收錄情形                                                                                                  |
+
+是否切換的判定見[EPEL](architecture.md#epel)。
 
 ### CentOS Linux 7 / 8
 

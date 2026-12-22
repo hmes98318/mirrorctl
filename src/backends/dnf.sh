@@ -12,6 +12,8 @@ _MC_DNF_OFFICIAL_URL=''
 _MC_DNF_GPGKEY=''
 _MC_DNF_DEFAULTS=''
 _MC_DNF_SPEED_ID=baseos
+# Repositories that a reset enables when the system has them, and never adds.
+_MC_DNF_OPTIONAL_DEFAULTS=''
 
 # Official repositories of the release, "FILE PATH OFFICIAL [KEY]" by id. KEY is
 # set when a repository is signed with another key than the release.
@@ -280,7 +282,8 @@ dnf_resolve_entry() {
 
   _DNF_E_ENABLED[k]=0
   if [[ $_MC_OPT_RESET == yes ]]; then
-    ! text_contains_word "$_MC_DNF_DEFAULTS" "$id" || _DNF_E_ENABLED[k]=1
+    ! text_contains_word "$_MC_DNF_DEFAULTS $_MC_DNF_OPTIONAL_DEFAULTS" "$id" ||
+      _DNF_E_ENABLED[k]=1
   elif repo_enabled; then
     _DNF_E_ENABLED[k]=1
   fi
@@ -301,17 +304,39 @@ dnf_resolve_entry() {
 
   printf -v lines '%s\n' "$list" ${vendor:+"#$vendor"}
   _DNF_E_OFFICIAL[k]=${lines%$'\n'}
+  _DNF_E_SOURCE[k]=${_DNF_E_OFFICIAL[k]}
 
   # Few mirrors carry debug and source packages, so a disabled repository of that
   # kind has nothing to gain from a switch.
-  if [[ $_MC_TARGET_KIND != official ]] &&
-    { ! dnf_extra_repository "$id" || ((_DNF_E_ENABLED[k] == 1)); }; then
-    base=$(target_tree_url "$_MC_DNF_TREE") ||
-      die "$_MC_EXIT_PRECHECK" "Mirror $_MC_TARGET_ID does not carry $_MC_DNF_TREE"
-    printf -v lines '%s\n' "#$list" ${vendor:+"#$vendor"} "baseurl=$base/$path"
-  fi
+  [[ $_MC_TARGET_KIND != official ]] || return 0
+  ! dnf_extra_repository "$id" || ((_DNF_E_ENABLED[k] == 1)) || return 0
 
-  _DNF_E_SOURCE[k]=${lines%$'\n'}
+  if base=$(target_tree_url "$(dnf_tree "$id")"); then
+    printf -v lines '%s\n' "#$list" ${vendor:+"#$vendor"} "baseurl=$base/$path"
+    _DNF_E_SOURCE[k]=${lines%$'\n'}
+  elif dnf_epel_repository "$id"; then
+    ((_DNF_E_ENABLED[k] == 0)) ||
+      log_info "[$id] is not on $_MC_TARGET_ID; it keeps the official source"
+  else
+    die "$_MC_EXIT_PRECHECK" "Mirror $_MC_TARGET_ID does not carry $_MC_DNF_TREE"
+  fi
+}
+
+# dnf_epel_repository ID: succeeds for the repositories of EPEL, which have a
+# tree of their own. A mirror without it, or with an old one, still serves the
+# release.
+dnf_epel_repository() {
+  [[ $1 == epel* ]]
+}
+
+# dnf_tree ID: prints the name of the tree that a mirror must carry to serve a
+# repository.
+dnf_tree() {
+  if dnf_epel_repository "$1"; then
+    printf epel
+  else
+    printf '%s' "$_MC_DNF_TREE"
+  fi
 }
 
 # dnf_extra_repository ID: succeeds for debug and source repositories.

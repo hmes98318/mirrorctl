@@ -78,15 +78,38 @@ dnf_baseurl() {
 }
 
 # dnf_check_freshness NUMBER FILE: warns when the mirror that served the
-# repomd.xml in FILE is behind the official source.
+# repomd.xml in FILE is behind the official source. A repository of EPEL that is
+# too far behind goes back to the official source.
 dnf_check_freshness() {
-  local k=$1 official frequency=''
-  [[ ${_DNF_E_ID[k]} != updates* ]] || frequency=frequent
-  official=$_MC_DNF_OFFICIAL_URL/$(repo_expand "${_DNF_E_PATH[k]}")repodata/repomd.xml
+  local k=$1 id=${_DNF_E_ID[$1]} official published mirrored frequency='' root=$_MC_DNF_OFFICIAL_URL
+  [[ $id != updates* ]] || frequency=frequent
+
+  if dnf_epel_repository "$id"; then
+    root=$_MC_EPEL_OFFICIAL_URL
+    frequency=frequent
+  fi
+
+  official=$root/$(repo_expand "${_DNF_E_PATH[k]}")repodata/repomd.xml
   # Without the official source there is nothing to compare with.
   net_fetch "$official" "$2.official" || return 0
-  ! probe_lags "$(backend_dnf_published "$2.official")" "$(backend_dnf_published "$2")" "$frequency" ||
-    log_warn "$_MC_TARGET_ID lags behind the official source for [${_DNF_E_ID[k]}]$_MC_PROBE_BEHIND"
+  published=$(backend_dnf_published "$2.official")
+  mirrored=$(backend_dnf_published "$2")
+  probe_lags "$published" "$mirrored" "$frequency" || return 0
+
+  if dnf_epel_repository "$id" && (((published - mirrored) / 86400 > _MC_FRESH_LIMIT)); then
+    log_warn "$_MC_TARGET_ID lags behind the official source for [$id]$_MC_PROBE_BEHIND;" \
+      "it keeps the official source"
+    _DNF_E_SOURCE[k]=${_DNF_E_OFFICIAL[k]}
+  else
+    log_warn "$_MC_TARGET_ID lags behind the official source for [$id]$_MC_PROBE_BEHIND"
+  fi
+}
+
+# dnf_keep_official NUMBER: moves a repository that the mirror does not have back
+# to the official source.
+dnf_keep_official() {
+  log_info "[${_DNF_E_ID[$1]}] is not on $_MC_TARGET_ID; it keeps the official source"
+  _DNF_E_SOURCE[$1]=${_DNF_E_OFFICIAL[$1]}
 }
 
 # dnf_probe_optional NUMBER URL: moves a repository that a mirror may well lack
@@ -101,11 +124,7 @@ dnf_probe_optional() {
   case $_MC_NET_ERROR in
     unreachable) die "$_MC_EXIT_PRECHECK" "Cannot reach $url" ;;
     certificate) probe_certificate "$url" ;;
-    *)
-      log_info "[${_DNF_E_ID[k]}] is not on $_MC_TARGET_ID;" \
-        "it keeps the official source"
-      _DNF_E_SOURCE[k]=${_DNF_E_OFFICIAL[k]}
-      ;;
+    *) dnf_keep_official "$k" ;;
   esac
 }
 
@@ -144,8 +163,12 @@ dnf_probe_entry() {
       unreachable) die "$_MC_EXIT_PRECHECK" "Cannot reach $url" ;;
       certificate) probe_certificate "$url" ;;
       *)
-        dnf_probe_archive "$k" "$file" ||
-          die "$_MC_EXIT_PRECHECK" "$url does not provide the repository [${_DNF_E_ID[k]}]"
+        if dnf_epel_repository "${_DNF_E_ID[k]}"; then
+          dnf_keep_official "$k"
+        else
+          dnf_probe_archive "$k" "$file" ||
+            die "$_MC_EXIT_PRECHECK" "$url does not provide the repository [${_DNF_E_ID[k]}]"
+        fi
         ;;
     esac
 

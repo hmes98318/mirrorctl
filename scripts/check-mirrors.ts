@@ -96,6 +96,14 @@ const PROBES: ReadonlyMap<string, readonly string[]> = new Map([
       "updates/44/Everything/aarch64/repodata/repomd.xml",
     ],
   ],
+  [
+    "epel",
+    [
+      "8/Everything/x86_64/repodata/repomd.xml",
+      "9/Everything/aarch64/repodata/repomd.xml",
+      "10/Everything/x86_64/repodata/repomd.xml",
+    ],
+  ],
   ["archlinux", ["core/os/x86_64/core.db", "extra/os/x86_64/extra.db"]],
   [
     "opensuse",
@@ -163,6 +171,14 @@ function epochSeconds(start: Buffer): number {
  * release that is.
  */
 const INDICES: ReadonlyMap<string, Index> = new Map([
+  [
+    "epel",
+    {
+      file: "9/Everything/x86_64/repodata/repomd.xml",
+      official: "https://dl.fedoraproject.org/pub/epel",
+      published: repomdDate,
+    },
+  ],
   [
     "debian",
     {

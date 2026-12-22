@@ -130,7 +130,7 @@ npm run build
 npm run check-mirrors
 ```
 
-指令確認每棵樹提供支援版本的檔案，再讀取每棵樹的一個新鮮度檔，取出檔案內的日期與官方來源比較，落後超過 30 天或讀不出日期就列為失敗；封存樹 `centos-vault` 不比較日期。日期取自檔案內容而不是 HTTP 標頭，因為有站台對最新的索引回報多年前的 `Last-Modified`。官方專案有定時寫入的同步時間戳記時比時間戳記（Debian 的 `project/trace/master`、AlmaLinux 與 CentOS Stream 的 `TIME`、Arch 的 `lastsync`、Alpine 的 `last-updated`），因為索引本身可能超過 30 天沒有變動；其餘比現行版本中經常更新的索引：Debian 安全性來源的 `-security`、Ubuntu 的 `-updates`、Rocky 的 `AppStream`、Fedora 的 `updates/`、openSUSE Tumbleweed 的 `oss`。Fedora 尚未發布版本的 `updates/` 是時間戳停在 2018 年的空套件庫，因此鏡像在版本發布後沒有同步時，會顯示落後數年。逾時、限流與暫時的錯誤要重查，不能直接當作[移除條件](architecture.md#91-鏡像清單)。
+指令確認每棵樹提供支援版本的檔案，再讀取每棵樹的一個新鮮度檔，取出檔案內的日期與官方來源比較，落後超過 30 天或讀不出日期就列為失敗；封存樹 `centos-vault` 不比較日期。日期取自檔案內容而不是 HTTP 標頭，因為有站台對最新的索引回報多年前的 `Last-Modified`。官方專案有定時寫入的同步時間戳記時比時間戳記（Debian 的 `project/trace/master`、AlmaLinux 與 CentOS Stream 的 `TIME`、Arch 的 `lastsync`、Alpine 的 `last-updated`），因為索引本身可能超過 30 天沒有變動；其餘比現行版本中經常更新的索引：Debian 安全性來源的 `-security`、Ubuntu 的 `-updates`、Rocky 的 `AppStream`、Fedora 的 `updates/`、EPEL 9 的 `Everything`、openSUSE Tumbleweed 的 `oss`。Fedora 尚未發布版本的 `updates/` 是時間戳停在 2018 年的空套件庫，因此鏡像在版本發布後沒有同步時，會顯示落後數年。逾時、限流與暫時的錯誤要重查，不能直接當作[移除條件](architecture.md#91-鏡像清單)。
 
 ## 常見修改
 

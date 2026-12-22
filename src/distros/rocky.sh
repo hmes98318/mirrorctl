@@ -18,6 +18,7 @@ distro_rocky_init() {
   _MC_DNF_TREE=rocky
   _MC_DNF_OFFICIAL_URL=https://dl.rockylinux.org/pub/rocky
   _MC_DNF_DEFAULTS='baseos appstream extras'
+  distro_epel_init
 
   # AppStream is published more often than the repository of the speed test.
   _MC_FRESH_FILE="$major/AppStream/{{ARCH}}/os/repodata/repomd.xml"
@@ -26,13 +27,13 @@ distro_rocky_init() {
 # distro_rocky_trees HOST KIND: names the trees of the mirror catalog that serve
 # the distribution.
 distro_rocky_trees() {
-  _SOURCES_KEYS=rocky
+  _SOURCES_KEYS='rocky epel'
   _SOURCES_ROOTS=''
 }
 
 # distro_rocky_official_host HOST: succeeds for hosts run by the project.
 distro_rocky_official_host() {
-  [[ $1 == rockylinux.org || $1 == *.rockylinux.org ]]
+  [[ $1 == rockylinux.org || $1 == *.rockylinux.org ]] || distro_epel_official_host "$1"
 }
 
 # distro_rocky_directory ID DIRECTORY QUERY FILE DEBUG_FILE SOURCE_FILE: prints
@@ -56,6 +57,7 @@ distro_rocky_directory() {
 # Prints "ID FILE PATH OFFICIAL" for every official repository of the release.
 distro_rocky_repos() {
   local entry file directory id
+  distro_epel_repos
 
   if [[ ${_MC_OS_VERSION%%.*} == 8 ]]; then
     # Rocky 8 splits its repositories into one file per directory.

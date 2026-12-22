@@ -11,14 +11,19 @@ import { notFound, withFakeMirror } from "../support/fake-mirror.ts";
 import type { Handler } from "../support/fake-mirror.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
 import type { TestRun } from "../support/matrix.ts";
-import { assertExit, mirrorctl, snapshot } from "../support/mirrorctl.ts";
+import { FIXED, hostOf, literal, treeOf } from "../support/mirror.ts";
+import {
+  PLAIN_SCRIPT,
+  WRITE_PLAIN_SCRIPT,
+  assertExit,
+  mirrorctl,
+  snapshot,
+} from "../support/mirrorctl.ts";
 import { interceptMakecache, metadata, now } from "../support/repo-faults.ts";
 import { repoSettings } from "../support/repo-files.ts";
 
-const releases = [
-  ...(await runsFor("rocky", ["rocky-9"])),
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const rocky = await runsFor("rocky", ["rocky-9"]);
+const releases = [...rocky, ...(await runsFor("centos", ["centos-7"]))];
 
 /** The package manager command of a release. */
 function packageManager(run: TestRun): string {
@@ -52,6 +57,116 @@ exec /usr/bin/mv "$@"
   );
   await container.mustSh("chmod 755 /usr/local/bin/mv");
 }
+
+/** The repository file that the release package of EPEL 9 installs. */
+const EPEL_REPO = `[epel]
+name=EPEL
+metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
+enabled=1
+gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-EPEL-9
+`;
+
+/**
+ * Stands in, as the HTTP proxy of the container, for the mirror and the official
+ * sources. All repositories are new, except that EPEL on the mirror is as many
+ * hours old as `hours` says, or is missing.
+ */
+function epelOnMirror(hours: number | "missing"): Handler {
+  return (request, response) => {
+    const url = request.url ?? "";
+    const mirrored =
+      url.includes(`//${hostOf(FIXED)}/`) && url.includes("/Everything/");
+
+    if (mirrored && hours === "missing") {
+      notFound(request, response);
+    } else {
+      metadata(now() - (mirrored ? Number(hours) * 3600 : 0))(
+        request,
+        response,
+      );
+    }
+  };
+}
+
+/**
+ * Switches a system that has EPEL to a mirror of the list, with every address
+ * reached through the fake, the official source of EPEL included.
+ */
+function switchWithEpel(
+  run: TestRun,
+  handler: Handler,
+  body: (output: { stdout: string; stderr: string; epel: string }) => void,
+): Promise<void> {
+  return withFakeMirror(handler, (proxy) =>
+    withContainer(run, async (container) => {
+      await interceptMakecache(container, "dnf", 0);
+      await container.writeFile("/etc/yum.repos.d/epel.repo", EPEL_REPO);
+      await container.mustSh(
+        `${WRITE_PLAIN_SCRIPT} && sed -i 's#=https://dl.fedoraproject.org/#=http://dl.fedoraproject.org/#' ${PLAIN_SCRIPT}`,
+      );
+
+      const result = await container.sh(
+        `http_proxy=${proxy.url} https_proxy=${proxy.url} bash ${PLAIN_SCRIPT} apply --mirror ${FIXED.id} --yes`,
+      );
+
+      assertExit(result, 0);
+      body({
+        ...result,
+        epel: await container.mustSh("cat /etc/yum.repos.d/epel.repo"),
+      });
+    }),
+  );
+}
+
+/** The address of EPEL on the mirror, as the fake serves it. */
+const MIRRORED_EPEL = new RegExp(
+  `^baseurl=http://${literal(treeOf(FIXED, "epel").replace("https://", ""))}/`,
+  "m",
+);
+
+void describe("EPEL on a mirror", { concurrency: concurrency() }, () => {
+  for (const run of rocky) {
+    void test(
+      `${run.label}: a mirror without EPEL leaves it on the official source`,
+      { skip: run.skip },
+      () =>
+        switchWithEpel(run, epelOnMirror("missing"), ({ stdout, epel }) => {
+          assert.match(
+            stdout,
+            /^\[epel\] is not on [a-z0-9-]+; it keeps the official source$/m,
+          );
+          assert.equal(epel, EPEL_REPO);
+        }),
+    );
+
+    void test(
+      `${run.label}: EPEL that is 8 days behind stays on the official source`,
+      { skip: run.skip },
+      () =>
+        switchWithEpel(run, epelOnMirror(193), ({ stderr, epel }) => {
+          assert.match(
+            stderr,
+            /lags behind the official source for \[epel\] by 8 days; it keeps the official source$/m,
+          );
+          assert.equal(epel, EPEL_REPO);
+        }),
+    );
+
+    void test(
+      `${run.label}: EPEL that is 2 days behind is switched with a warning`,
+      { skip: run.skip },
+      () =>
+        switchWithEpel(run, epelOnMirror(49), ({ stderr, epel }) => {
+          assert.match(
+            stderr,
+            /lags behind the official source for \[epel\] by 2 days$/m,
+          );
+          assert.match(epel, MIRRORED_EPEL);
+        }),
+    );
+  }
+});
 
 void describe("dnf failures", { concurrency: concurrency() }, () => {
   for (const run of releases) {

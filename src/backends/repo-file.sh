@@ -157,14 +157,24 @@ repo_load_vars() {
 }
 
 # repo_expand TEXT: prints TEXT with its variables replaced; unknown ones stay.
+# As in dnf, "${name:+word}" is word when the variable has a value and nothing
+# otherwise, and "${name:-word}" is the value or else word.
 repo_expand() {
-  local rest=$1 out='' match name
-  local variable='[$](\{([A-Za-z0-9_]+)\}|([A-Za-z0-9_]+))'
+  local rest=$1 out='' match name operator value
+  local variable='[$](\{([A-Za-z0-9_]+)(:[-+][^}]*)?\}|([A-Za-z0-9_]+))'
 
   while [[ $rest =~ $variable ]]; do
     match=${BASH_REMATCH[0]}
-    name=${BASH_REMATCH[2]}${BASH_REMATCH[3]}
-    out+=${rest%%"$match"*}${_REPO_VARS[$name]-$match}
+    name=${BASH_REMATCH[2]}${BASH_REMATCH[4]}
+    operator=${BASH_REMATCH[3]}
+
+    case $operator in
+      :+*) value=${_REPO_VARS[$name]:+${operator:2}} ;;
+      :-*) value=${_REPO_VARS[$name]:-${operator:2}} ;;
+      *) value=${_REPO_VARS[$name]-$match} ;;
+    esac
+
+    out+=${rest%%"$match"*}$value
     rest=${rest#*"$match"}
   done
 

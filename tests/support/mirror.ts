@@ -70,10 +70,15 @@ export function catalogMirror(id: string): Mirror {
 
 /**
  * Returns the first mirror of the catalog that does not carry the repository
- * tree with the given key, such as `centos-vault`.
+ * tree with the given key, such as `centos-vault`, among those that carry the
+ * tree `having` when it is given.
  */
-export function mirrorWithout(key: string): Mirror {
-  const mirror = CATALOG.find((entry) => !entry.trees.has(key));
+export function mirrorWithout(key: string, having?: string): Mirror {
+  const mirror = CATALOG.find(
+    (entry) =>
+      !entry.trees.has(key) &&
+      (having === undefined || entry.trees.has(having)),
+  );
 
   if (mirror === undefined) {
     throw new Error(`Every mirror of the catalog carries ${key}`);

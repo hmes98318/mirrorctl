@@ -22,6 +22,7 @@ distro_almalinux_init() {
   _MC_DNF_TREE=almalinux
   _MC_DNF_OFFICIAL_URL=https://repo.almalinux.org/almalinux
   _MC_DNF_GPGKEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-$key
+  distro_epel_init
 
   # The time of the last synchronization.
   _MC_FRESH_FILE=TIME
@@ -32,13 +33,13 @@ distro_almalinux_init() {
 # distro_almalinux_trees HOST KIND: names the trees of the mirror catalog that serve
 # the distribution.
 distro_almalinux_trees() {
-  _SOURCES_KEYS=almalinux
+  _SOURCES_KEYS='almalinux epel'
   _SOURCES_ROOTS=''
 }
 
 # distro_almalinux_official_host HOST: succeeds for hosts run by the project.
 distro_almalinux_official_host() {
-  [[ $1 == almalinux.org || $1 == *.almalinux.org ]]
+  [[ $1 == almalinux.org || $1 == *.almalinux.org ]] || distro_epel_official_host "$1"
 }
 
 # distro_almalinux_directory ID DIRECTORY FILE DEBUG_QUERY: prints the table
@@ -56,6 +57,7 @@ distro_almalinux_directory() {
 # Prints "ID FILE PATH OFFICIAL" for every official repository of the release.
 distro_almalinux_repos() {
   local entry id directory file
+  distro_epel_repos
 
   if [[ ${_MC_OS_VERSION%%.*} == 8 ]]; then
     # AlmaLinux 8 keeps the default repositories in one file.

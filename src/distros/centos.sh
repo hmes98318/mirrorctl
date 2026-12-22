@@ -34,6 +34,9 @@ distro_centos_init() {
       ;;
   esac
 
+  # CentOS Linux has no EPEL that still changes.
+  [[ $_MC_OS_NAME != 'CentOS Stream' ]] || distro_epel_init
+
   _MC_BACKEND=dnf
   _MC_DNF_GPGKEY=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-$key
 
@@ -54,13 +57,13 @@ distro_centos_init() {
 # distro_centos_trees HOST KIND: names the trees of the mirror catalog that serve
 # the distribution.
 distro_centos_trees() {
-  _SOURCES_KEYS='centos-stream centos-vault'
+  _SOURCES_KEYS='centos-stream centos-vault epel'
   _SOURCES_ROOTS=''
 }
 
 # distro_centos_official_host HOST: succeeds for hosts run by the project.
 distro_centos_official_host() {
-  [[ $1 == centos.org || $1 == *.centos.org ]]
+  [[ $1 == centos.org || $1 == *.centos.org ]] || distro_epel_official_host "$1"
 }
 
 # distro_centos_vault ID FILE PATH [KEY]: prints the table line of a repository
@@ -157,8 +160,10 @@ distro_centos_stream_repos() {
 }
 
 # Prints "ID FILE PATH OFFICIAL [KEY]" for every official repository of the
-# release.
+# release, and for those of EPEL on CentOS Stream.
 distro_centos_repos() {
+  [[ $_MC_OS_NAME != 'CentOS Stream' ]] || distro_epel_repos
+
   case $_MC_OS_NAME:${_MC_OS_VERSION%%.*} in
     'CentOS Linux:7') distro_centos7_repos ;;
     'CentOS Linux:8') distro_centos8_repos ;;

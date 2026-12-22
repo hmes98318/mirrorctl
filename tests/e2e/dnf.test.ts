@@ -9,7 +9,7 @@ import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
 import type { TestRun } from "../support/matrix.ts";
-import { LIVE_MIRROR } from "../support/mirror.ts";
+import { FIXED, LIVE_MIRROR, hostOf } from "../support/mirror.ts";
 import {
   assertExit,
   chosenMirror,
@@ -203,6 +203,39 @@ void describe("dnf mirror speed", { concurrency: concurrency() }, () => {
             result.stdout,
             /^[a-z0-9-]+ +([A-Z]{2}|--) +\d+(\.\d)? [KM]B\/s +\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC +(current|behind)$/m,
           );
+        }),
+    );
+  }
+});
+
+/** Releases that the tests of EPEL run on: one of each way to name a release. */
+const EPEL_RELEASES = new Set(["rocky-9", "almalinux-10"]);
+
+void describe("dnf with EPEL", { concurrency: concurrency() }, () => {
+  for (const run of releases.filter(({ id }) => EPEL_RELEASES.has(id))) {
+    void test(
+      `${run.label}: apply switches EPEL with the release and its packages install`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          await container.mustSh("dnf -y install epel-release");
+
+          const applied = await mirrorctl(
+            container,
+            `apply --mirror ${FIXED.id} --yes`,
+          );
+
+          assertExit(applied, 0);
+          const settings = await repoSettings(container);
+          const epel = [...settings].find(([section]) =>
+            section.endsWith("[epel]"),
+          )?.[1];
+
+          assert.match(
+            String(epel),
+            new RegExp(`baseurl=https://${hostOf(FIXED)}/`),
+          );
+          await container.mustSh("dnf -y install htop");
         }),
     );
   }
