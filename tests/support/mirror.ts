@@ -82,6 +82,16 @@ export function mirrorWithout(key: string): Mirror {
   return mirror;
 }
 
+/**
+ * Id of a mirror of the catalog that is in another region than the test
+ * containers, so that `--mirror auto` comes to it only when no nearby one can be
+ * used.
+ */
+export const FAR_MIRROR = "halifax";
+
+/** The mirror that {@link FAR_MIRROR} names. */
+export const FAR = catalogMirror(FAR_MIRROR);
+
 /** The mirror that {@link FIXED_MIRROR} names. */
 export const FIXED = catalogMirror(FIXED_MIRROR);
 

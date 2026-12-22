@@ -43,20 +43,22 @@ export function refusingWget(handler: Handler): Handler {
 /**
  * Answers like a repository that has every file asked for. The release files
  * carry only the date that `released` gives for their path and, with `expires`,
- * a `Valid-Until` field.
+ * a `Valid-Until` field. A trace file of a Debian mirror holds that date alone.
  */
 export function repository(
   released: (path: string) => Date,
   expires?: Date,
 ): Handler {
   return (request, response) => {
-    const date = released(request.url ?? "").toUTCString();
+    const url = request.url ?? "";
+    const date = released(url).toUTCString();
     const until =
       expires === undefined ? "" : `Valid-Until: ${expires.toUTCString()}\n`;
+    const body = url.endsWith("/project/trace/master")
+      ? `${date}\n`
+      : `Date: ${date}\n${until}`;
 
-    response
-      .writeHead(200)
-      .end(request.method === "HEAD" ? "" : `Date: ${date}\n${until}`);
+    response.writeHead(200).end(request.method === "HEAD" ? "" : body);
   };
 }
 

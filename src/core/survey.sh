@@ -4,14 +4,15 @@
 
 # Mirrors measured at the same time; more would disturb each other.
 _MC_SURVEY_PARALLEL=4
-# Mirrors that the speed test measures without --all. Each one takes up to ten
-# seconds and a few megabytes, so more of them would take minutes.
+# Mirrors that the speed test measures without --all, and usable ones that one
+# round of --mirror auto measures at most. Each one takes up to ten seconds and a
+# few megabytes, so more of them would take minutes.
 _MC_SURVEY_MEASURED=12
 
-# Seconds that the speed measurement of --mirror auto runs, at least, before it
-# stops starting batches once one mirror has been measured. The check of latency
-# of --mirror auto waits for the mirrors that have not answered in the same way,
-# for _MC_AUTO_LATENCY_WAIT seconds.
+# Seconds that a round of measurements of --mirror auto runs, at least, before it
+# stops starting batches once a current mirror has been measured. The first check
+# of latency of --mirror auto waits for the mirrors that have not answered in the
+# same way, for _MC_AUTO_LATENCY_WAIT seconds.
 _MC_AUTO_SPEED_WAIT=5
 _MC_AUTO_LATENCY_WAIT=2
 # Seconds that each download of that measurement may take.
@@ -28,6 +29,27 @@ _MC_SURVEY_LIMITED=no
 _MC_SURVEY_TIER=0
 # What orders the mirror that survey_time looked at last by its latency.
 _MC_SURVEY_TIME=0
+
+# The choice of --mirror auto: the mirrors still to be measured and all that were
+# ever queued, the number of the last measurement, the mirrors that the last
+# round measured and the current ones among them, and how many are too far behind
+# or do not work.
+_MC_SURVEY_QUEUE=()
+declare -gA _MC_SURVEY_QUEUED=()
+_MC_SURVEY_NUMBER=0
+_MC_SURVEY_USABLE=0
+_MC_SURVEY_CURRENT=0
+_MC_SURVEY_ROUND_STALE=0
+_MC_SURVEY_ROUND_BROKEN=0
+_MC_SURVEY_STALE=0
+_MC_SURVEY_BROKEN=0
+# The time of the newest mirror measured, which stands for that of the official
+# source when it cannot be read.
+_MC_SURVEY_NEWEST=0
+# The speed and age of the mirror that the last round ranked first, and what each
+# rank says about the age.
+_MC_SURVEY_FIRST=''
+_MC_SURVEY_GRADES=('current' 'a few days behind' 'age unknown' 'speed unknown')
 
 # Sets _MC_SURVEY_IDS to every mirror that carries this system.
 survey_supported() {
@@ -212,11 +234,19 @@ survey_fastest() {
   _MC_SURVEY_LIMITED=yes
 }
 
-# Keeps the chosen mirrors that answered, the fastest first and those of the same
-# latency as the catalog lists them. The others are of no use to a choice that
-# nobody makes by looking.
-survey_answered() {
+# survey_queue: queues those of the chosen mirrors that were not queued before
+# and that answer, the fastest to answer first. The others are of no use to a
+# choice that nobody makes by looking.
+survey_queue() {
   local i id lines=''
+  local -a fresh=()
+
+  for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
+    [[ -n ${_MC_SURVEY_QUEUED[$id]+set} ]] || fresh+=("$id")
+  done
+
+  _MC_SURVEY_IDS=(${fresh[@]+"${fresh[@]}"})
+  survey_check ''
 
   for ((i = 0; i < ${#_MC_SURVEY_IDS[@]}; i++)); do
     id=${_MC_SURVEY_IDS[i]}
@@ -224,73 +254,118 @@ survey_answered() {
     lines+="${_MC_LATENCY[$id]#* } $i $id"$'\n'
   done
 
-  _MC_SURVEY_IDS=()
+  _MC_SURVEY_QUEUE=()
   while read -r _ _ id; do
-    _MC_SURVEY_IDS+=("$id")
+    _MC_SURVEY_QUEUE+=("$id")
+    _MC_SURVEY_QUEUED[$id]=yes
   done < <(printf '%s' "$lines" | sort -k 1,1n -k 2,2n)
 }
 
-# survey_any_speed COUNT: succeeds when one of the first COUNT measurements of
-# survey_by_speed found a speed.
-survey_any_speed() {
-  local i speed
-  for ((i = 1; i <= $1; i++)); do
-    read -r speed _ <"$_MC_STAGE/survey.$i.result" || continue
-    ((speed == 0)) || return 0
+# survey_rank OFFICIAL FILE...: reads the result lines of survey_measure in FILE
+# and sets _MC_SURVEY_IDS to the usable mirrors: the current ones first, then
+# those behind, then those of unknown age, each group with the fastest first and
+# mirrors of one speed as they were measured. Those whose speed could not be
+# measured come last, as the switch may still work. Sets _MC_SURVEY_USABLE,
+# _MC_SURVEY_CURRENT, and the mirrors of this round that are too far behind or
+# broken. An empty OFFICIAL
+# compares with the newest mirror.
+survey_rank() {
+  local reference=$1 file speed id updated problem days grade number=0 lines=''
+  shift
+
+  if [[ -z $reference ]]; then
+    for file; do
+      read -r _ _ updated _ <"$file" || continue
+      [[ $updated == - ]] || ((updated <= _MC_SURVEY_NEWEST)) || _MC_SURVEY_NEWEST=$updated
+    done
+
+    ((_MC_SURVEY_NEWEST == 0)) || reference=$_MC_SURVEY_NEWEST
+  fi
+
+  _MC_SURVEY_USABLE=0
+  _MC_SURVEY_CURRENT=0
+  _MC_SURVEY_ROUND_STALE=0
+  _MC_SURVEY_ROUND_BROKEN=0
+
+  for file; do
+    number=$((number + 1))
+    read -r speed id updated problem <"$file" || continue
+    grade=2
+
+    if [[ $problem == stale ]]; then
+      _MC_SURVEY_ROUND_STALE=$((_MC_SURVEY_ROUND_STALE + 1))
+      continue
+    elif [[ $problem != - && $problem != incomplete ]]; then
+      _MC_SURVEY_ROUND_BROKEN=$((_MC_SURVEY_ROUND_BROKEN + 1))
+      continue
+    elif [[ $updated != - ]] && days=$(fresh_days "$updated" "$reference"); then
+      if ((days > _MC_FRESH_LIMIT)); then
+        _MC_SURVEY_ROUND_STALE=$((_MC_SURVEY_ROUND_STALE + 1))
+        continue
+      fi
+
+      grade=$((days > 0))
+    fi
+
+    if [[ $problem == incomplete ]]; then
+      grade=3
+    else
+      _MC_SURVEY_USABLE=$((_MC_SURVEY_USABLE + 1))
+      ((grade != 0)) || _MC_SURVEY_CURRENT=$((_MC_SURVEY_CURRENT + 1))
+    fi
+
+    lines+="$grade $speed $number $id"$'\n'
   done
-  return 1
+
+  _MC_SURVEY_IDS=()
+  _MC_SURVEY_FIRST=''
+  while read -r grade speed _ id; do
+    if [[ -z $_MC_SURVEY_FIRST ]]; then
+      _MC_SURVEY_FIRST=${_MC_SURVEY_GRADES[grade]}
+      ((grade == 3)) || _MC_SURVEY_FIRST="$(survey_speed "$speed"), $_MC_SURVEY_FIRST"
+    fi
+
+    _MC_SURVEY_IDS+=("$id")
+  done < <(printf '%s' "$lines" | sort -k 1,1n -k 2,2nr -k 3,3n)
 }
 
-# survey_by_speed: puts the chosen mirrors, which have all answered, in the order
-# of how fast they download, the fastest first. Only the first _MC_SURVEY_MEASURED
-# of them are measured, four at a time. After a batch that ends once the time of
-# _MC_AUTO_SPEED_WAIT seconds is up and a mirror has been measured, no more
-# batches start: the fastest has been found, and the slower ones do not matter.
-# Those that could not be measured, and those that were not reached, follow in the
-# order they had.
-survey_by_speed() {
-  local release id number=0 started=$SECONDS speed i lines=''
-  local -A measured=()
-  local -a ordered=()
+# survey_round RELEASE FRESHNESS OFFICIAL: measures queued mirrors, four at a
+# time, until none is left, _MC_SURVEY_MEASURED usable ones are measured, or a
+# current one is and _MC_AUTO_SPEED_WAIT seconds are up: the fastest has been
+# found, and the slower ones do not matter. Mirrors too far behind are not
+# measured and do not count. Sets _MC_SURVEY_IDS as survey_rank does.
+survey_round() {
+  local release=$1 freshness=$2 official=$3 started=$SECONDS id file
+  local -a batch=() files=()
 
-  ((${#_MC_SURVEY_IDS[@]} > 1)) || return 0
-  log_step "Measuring the download speed"
-  release=$(backend speed_release)
+  log_step "Measuring the mirrors"
 
-  for id in "${_MC_SURVEY_IDS[@]:0:_MC_SURVEY_MEASURED}"; do
-    number=$((number + 1))
+  while ((${#_MC_SURVEY_QUEUE[@]} > 0)); do
+    batch=("${_MC_SURVEY_QUEUE[@]:0:_MC_SURVEY_PARALLEL}")
+    _MC_SURVEY_QUEUE=(${_MC_SURVEY_QUEUE[@]+"${_MC_SURVEY_QUEUE[@]:${#batch[@]}}"})
 
-    (
-      _MC_PROBE_LIMIT=$_MC_AUTO_DOWNLOAD_LIMIT
-      survey_measure "$id" "$number" "$release" ''
-    ) >"$_MC_STAGE/survey.$number.result" &
+    for id in "${batch[@]}"; do
+      _MC_SURVEY_NUMBER=$((_MC_SURVEY_NUMBER + 1))
+      file=$_MC_STAGE/survey.$_MC_SURVEY_NUMBER.result
+      files+=("$file")
 
-    ((number % _MC_SURVEY_PARALLEL == 0)) || continue
+      (
+        _MC_PROBE_LIMIT=$_MC_AUTO_DOWNLOAD_LIMIT
+        survey_measure "$id" "$_MC_SURVEY_NUMBER" "$release" "$freshness" "$official"
+      ) >"$file" &
+    done
+
     wait
-    ((SECONDS - started < _MC_AUTO_SPEED_WAIT)) || ! survey_any_speed "$number" || break
-  done
-  wait
+    survey_rank "$official" "${files[@]}"
 
-  for ((i = 1; i <= number; i++)); do
-    read -r speed id _ <"$_MC_STAGE/survey.$i.result" || continue
-    ((speed == 0)) || lines+="$speed $i $id"$'\n'
+    ((_MC_SURVEY_USABLE < _MC_SURVEY_MEASURED)) || break
+    ((SECONDS - started < _MC_AUTO_SPEED_WAIT || _MC_SURVEY_CURRENT == 0)) || break
   done
 
-  while read -r speed _ id; do
-    ordered+=("$id")
-    measured[$id]=$speed
-  done < <(printf '%s' "$lines" | sort -k 1,1nr -k 2,2n)
-
-  for id in "${_MC_SURVEY_IDS[@]}"; do
-    [[ -n ${measured[$id]+set} ]] || ordered+=("$id")
-  done
-
-  _MC_SURVEY_IDS=("${ordered[@]}")
-  if ((${#measured[@]} > 0)); then
-    log_info "${ordered[0]} downloads fastest, at $(survey_speed "${measured[${ordered[0]}]}")"
-  else
-    log_info "No mirror could be measured; they keep the order of their latency"
-  fi
+  ((${#_MC_SURVEY_IDS[@]} == 0)) ||
+    log_info "${_MC_SURVEY_IDS[0]} comes first: $_MC_SURVEY_FIRST"
+  _MC_SURVEY_STALE=$((_MC_SURVEY_STALE + _MC_SURVEY_ROUND_STALE))
+  _MC_SURVEY_BROKEN=$((_MC_SURVEY_BROKEN + _MC_SURVEY_ROUND_BROKEN))
 }
 
 survey_none() {
@@ -362,13 +437,15 @@ flow_list() {
   survey_note_narrowed
 }
 
-# survey_measure MIRROR NUMBER RELEASE FRESHNESS: writes one result line,
-# "SPEED MIRROR UPDATED PROBLEM", with the speed in bytes per second and 0 for a
-# mirror that cannot be used. UPDATED is the time that the file FRESHNESS states,
-# which is not read when the argument is empty, and PROBLEM is why the mirror
-# cannot be used; each is "-" when there is none.
+# survey_measure MIRROR NUMBER RELEASE FRESHNESS [OFFICIAL]: writes one result
+# line, "SPEED MIRROR UPDATED PROBLEM", with the speed in bytes per second and 0
+# for a mirror that cannot be used or is not measured. UPDATED is the time that
+# the file FRESHNESS states, and PROBLEM is why there is no speed; each is "-"
+# when there is none. With the time of the official source, a mirror too far
+# behind it is reported as "stale" and not measured.
 survey_measure() {
-  local id=$1 file=$_MC_STAGE/survey.$2 release=$3 freshness=$4 url data speed updated=''
+  local id=$1 file=$_MC_STAGE/survey.$2 release=$3 freshness=$4 official=${5-}
+  local url data speed days updated=''
 
   url=$(mirror_tree_url "$id" "$(backend mirror_key)")
 
@@ -379,13 +456,18 @@ survey_measure() {
 
   if [[ $freshness == "$release" ]]; then
     updated=$(fresh_time "$file.release") || updated=''
-  elif [[ -n $freshness ]] && net_fetch "$url/$freshness" "$file.fresh"; then
+  elif net_fetch "$url/$freshness" "$file.fresh"; then
     updated=$(fresh_time "$file.fresh") || updated=''
+  fi
+
+  if days=$(fresh_days "$updated" "$official") && ((days > _MC_FRESH_LIMIT)); then
+    printf '0 %s %s stale\n' "$id" "$updated"
+    return
   fi
 
   if ! data=$(backend speed_data "$file.release") ||
     ! speed=$(net_speed "$url/$data" "$file.data"); then
-    printf '0 %s - incomplete\n' "$id"
+    printf '0 %s %s incomplete\n' "$id" "${updated:--}"
     return
   fi
 
@@ -421,8 +503,10 @@ survey_table() {
     ((speed == 0)) || shown=$(survey_speed "$speed")
     status=$problem
 
-    if [[ $updated == - ]]; then
-      [[ $problem != - ]] || status=unknown
+    if [[ $problem != - ]]; then
+      : # A mirror that could not be measured says why instead of its age.
+    elif [[ $updated == - ]]; then
+      status=unknown
     elif days=$(fresh_days "$updated" "$reference"); then
       status=current
       ((days == 0)) || status="behind ${days}d"
@@ -457,10 +541,7 @@ flow_test() {
 
   release=$(backend speed_release)
   freshness=$(fresh_file)
-  reference=$(fresh_official) || {
-    reference=''
-    log_warn "The official source cannot be reached; mirrors are compared with the newest one"
-  }
+  reference=$(fresh_reference) || reference=''
 
   log_step "Testing mirrors"
   for id in "${_MC_SURVEY_IDS[@]}"; do

@@ -48,11 +48,14 @@ fresh_time() {
   [[ -n $line ]] && date -u -d "$line" +%s 2>/dev/null
 }
 
-# Prints the time of the official source; fails when it cannot be read.
-fresh_official() {
+# Prints the time of the official source that mirrors are compared with. When it
+# cannot be read, warns and fails: the newest mirror then stands for it.
+fresh_reference() {
   local file=$_MC_STAGE/fresh.official
 
-  net_fetch "$(backend official_url)/$(fresh_file)" "$file" && fresh_time "$file"
+  net_fetch "$(backend official_url)/$(fresh_file)" "$file" && fresh_time "$file" && return
+  log_warn "The age of the official source cannot be read; mirrors are compared with the newest one"
+  return 1
 }
 
 # fresh_days UPDATED REFERENCE: prints how many whole days a mirror updated at

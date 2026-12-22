@@ -22,6 +22,7 @@ import {
   CATALOG_HOSTS,
   catalogMirror,
   CHINA,
+  FAR,
   FIXED,
   hostOf,
   OTHER_MIRROR,
@@ -59,8 +60,11 @@ function mirrors(behavior: (host: string) => Behavior): Handler {
     } else if (how === "lacks packages") {
       const download =
         request.method === "GET" && pathname.endsWith("/Packages.xz");
+      const stated =
+        pathname.endsWith("/InRelease") ||
+        pathname.endsWith("/project/trace/master");
 
-      if (pathname.endsWith("/InRelease") || download) {
+      if (stated || download) {
         repository(() => new Date())(request, response);
       } else {
         notFound(request, response);
@@ -86,9 +90,11 @@ interface Host {
   /**
    * The time before it sends the index, or "stalls" for an index of which it
    * sends the start at once and the rest much later, so that the download is
-   * cut off by its time limit.
+   * cut off by its time limit, or "fails" for a download that the host refuses.
    */
-  readonly index: number | "stalls";
+  readonly index: number | "stalls" | "fails";
+  /** The hours since the mirror was last updated; now without it. */
+  readonly hours?: number;
 }
 
 /**
@@ -116,6 +122,12 @@ function timed(
 
     const index = pathname.endsWith("/Packages.xz");
 
+    if (index && host.index === "fails" && request.method === "GET") {
+      response.writeHead(500).end();
+
+      return;
+    }
+
     if (index && host.index === "stalls") {
       response.writeHead(200);
       response.write(Buffer.alloc(INDEX_BYTES / 3));
@@ -127,16 +139,18 @@ function timed(
     }
 
     const delay = index
-      ? host.index === "stalls"
-        ? 0
-        : host.index
+      ? typeof host.index === "number"
+        ? host.index
+        : 0
       : host.answer;
 
     setTimeout(() => {
       if (index) {
         response.writeHead(200).end(Buffer.alloc(INDEX_BYTES));
       } else {
-        repository(() => new Date())(request, response);
+        const age = (host.hours ?? 0) * 3_600_000;
+
+        repository(() => new Date(Date.now() - age))(request, response);
       }
     }, delay).unref();
   };
@@ -158,6 +172,12 @@ function catalog(
 /** A host that answers and sends the index at once. */
 const QUICK: Host = { answer: 0, index: 0 };
 
+/** A host that works, and is slower than {@link QUICK} at everything. */
+const SLOWER: Host = { answer: 300, index: 1500 };
+
+/** A quick host that was last updated a little more than eight days ago. */
+const STALE: Host = { ...QUICK, hours: 193 };
+
 /** How many times a mirror was asked for the index of the speed measurement. */
 function indexRequests(mirror: FakeMirror): number {
   return mirror.requests.filter((path) => path.endsWith("/Packages.xz")).length;
@@ -171,6 +191,11 @@ const TAIWAN_SYSTEMS = [
   { how: "the time zone", environment: "", options: "" },
   { how: "the option", environment: "TZ=UTC ", options: "--country TW " },
 ] as const;
+
+/** The message that names the mirror that was applied. */
+function done(id: string): RegExp {
+  return new RegExp(`^Done: applied the configuration for ${id}\\.$`, "m");
+}
 
 const runs = await runsFor("debian", ["debian-13"]);
 
@@ -264,7 +289,11 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
       { skip: run.skip },
       () =>
         withFakeMirror(
-          mirrors(() => "lacks packages"),
+          mirrors((host) =>
+            host === hostOf(FIXED) || host === hostOf(OTHER)
+              ? "lacks packages"
+              : "is down",
+          ),
           (mirror) =>
             withContainer(run, async (container) => {
               await interceptVerification(container, "exit 0");
@@ -284,7 +313,7 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
               );
               assert.match(
                 result.stderr,
-                /^Error: No mirror could be used; the system was not changed$/m,
+                /^Error: No mirror could be used \(0 more than 7 days behind, 2 not working\); the system was not changed\. Use --mirror official, or name a mirror with --mirror <id>\.$/m,
               );
               assert.equal(await snapshot(container, "/etc/apt"), original);
             }),
@@ -500,6 +529,187 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
                 /^Done: applied the configuration for /m,
               );
               assert.ok(seconds < 5, `the run took ${String(seconds)} seconds`);
+            }),
+        ),
+    );
+
+    // Each case has a slow current mirror, so that a quicker one would win on
+    // speed alone. Hosts outside the catalog, the official one among them,
+    // answer at once.
+    const passedOver = [
+      { behind: 73, which: "3 days behind comes after a current one" },
+      { behind: 193, which: "8 days behind is not chosen" },
+    ];
+
+    for (const { behind, which } of passedOver) {
+      void test(
+        `${run.label}: a quicker mirror ${which}`,
+        { skip: run.skip },
+        () =>
+          withFakeMirror(
+            timed(
+              catalog({
+                [hostOf(FIXED)]: SLOWER,
+                [hostOf(OTHER)]: { ...QUICK, hours: behind },
+              }),
+              QUICK,
+            ),
+            (mirror) =>
+              withContainer(run, async (container) => {
+                await interceptVerification(container, "exit 0");
+
+                const result = await container.sh(
+                  plainMirrorctl(
+                    "apply --mirror auto --yes",
+                    `http_proxy=${mirror.url} `,
+                  ),
+                );
+
+                assertExit(result, 0);
+                assert.match(result.stdout, done(FIXED.id));
+              }),
+          ),
+      );
+    }
+
+    void test(
+      `${run.label}: a mirror more than 7 days behind is not measured`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            catalog({ [hostOf(FIXED)]: SLOWER, [hostOf(OTHER)]: STALE }),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assert.deepEqual(
+                mirror.requests.filter(
+                  (url) =>
+                    url.includes(hostOf(OTHER)) && url.endsWith("/Packages.xz"),
+                ),
+                [],
+              );
+            }),
+        ),
+    );
+
+    void test(
+      `${run.label}: a mirror farther away is chosen when every nearby one is behind`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            catalog({
+              [hostOf(FIXED)]: STALE,
+              [hostOf(OTHER)]: STALE,
+              [hostOf(FAR)]: QUICK,
+            }),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              assert.match(result.stdout, done(FAR.id));
+            }),
+        ),
+    );
+
+    void test(
+      `${run.label}: when every mirror is too far behind the system stays as it was`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            catalog({ [hostOf(FIXED)]: STALE, [hostOf(OTHER)]: STALE }),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+              const original = await snapshot(container, "/etc/apt");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 4);
+              assert.match(
+                result.stderr,
+                /^Error: No mirror could be used \(2 more than 7 days behind, 0 not working\)/m,
+              );
+              assert.equal(await snapshot(container, "/etc/apt"), original);
+            }),
+        ),
+    );
+
+    // Without an answer of the official source, the newest mirror stands for it.
+    void test(
+      `${run.label}: a stale mirror is not chosen when the official source does not answer`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(catalog({ [hostOf(FIXED)]: SLOWER, [hostOf(OTHER)]: STALE })),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              assert.match(result.stdout, done(FIXED.id));
+              assert.match(result.stderr, /compared with the newest one$/m);
+            }),
+        ),
+    );
+
+    // A measurement can fail for a reason that does not hold for the switch,
+    // such as a name that takes long to resolve once.
+    void test(
+      `${run.label}: a mirror whose speed cannot be measured is still tried`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed({ [hostOf(FIXED)]: { answer: 0, index: "fails" } }),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              assert.match(result.stdout, done(FIXED.id));
             }),
         ),
     );

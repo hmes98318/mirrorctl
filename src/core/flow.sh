@@ -147,49 +147,73 @@ flow_try_mirror() {
   plan_is_empty || backend trial
 }
 
-# flow_choose_mirror: sets the target to the nearby mirror that downloads fastest
-# and whose sources the package manager can read. A mirror that does not work is told
-# and the next one is tried; the run ends when none does.
+# flow_choose_mirror: sets the target to a mirror that keeps up with the official
+# source, downloads fast, and whose sources the package manager can read. The
+# nearby mirrors that answer are measured first, and all others only when none of
+# those can be used. A mirror that does not work is told and the next one is
+# tried; the run ends when none does.
 flow_choose_mirror() {
-  local id status log=$_MC_STAGE/choose.log
+  local id status release freshness official widened=no log=$_MC_STAGE/choose.log
 
   log_step "Choosing the fastest mirror"
   location_detect
   log_info "$(location_describe)"
+  net_init
   survey_select near
   survey_without_china
 
   _MC_LATENCY_WAIT=$_MC_AUTO_LATENCY_WAIT
-  survey_check ''
+  survey_queue
   _MC_LATENCY_WAIT=''
 
-  survey_answered
-  ((${#_MC_SURVEY_IDS[@]} > 0)) ||
-    die "$_MC_EXIT_PRECHECK" "No mirror of the catalog answers for this system; the system was not changed"
-  survey_by_speed
+  release=$(backend speed_release)
+  freshness=$(fresh_file)
+  official=$(
+    _MC_PROBE_LIMIT=$_MC_AUTO_DOWNLOAD_LIMIT
+    fresh_reference
+  ) || official=''
 
   # The trials run in subshells, which could not tell where this directory is.
   plan_share || die "$_MC_EXIT_PRECHECK" "Cannot create a temporary directory"
 
-  for id in "${_MC_SURVEY_IDS[@]}"; do
-    log_step "Testing the new configuration with $id"
-    status=0
-    (flow_try_mirror "$id") >/dev/null 2>"$log" || status=$?
-
-    if ((status == 0)); then
-      _MC_TARGET_KIND=mirror
-      _MC_TARGET_ID=$id
-      _MC_TRIAL_PASSED=yes
-      return 0
+  while :; do
+    if ((${#_MC_SURVEY_QUEUE[@]} == 0)); then
+      [[ $widened == no ]] || break
+      widened=yes
+      log_step "Checking the other mirrors"
+      survey_supported
+      survey_without_china
+      survey_queue
+      continue
     fi
 
-    # An interrupt ends the run, and no other mirror is tried.
-    ((status < 128)) || exit "$status"
-    log_warn "$id cannot be used"
-    log_excerpt "$log"
+    survey_round "$release" "$freshness" "$official"
+
+    for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
+      log_step "Testing the new configuration with $id"
+      status=0
+      (flow_try_mirror "$id") >/dev/null 2>"$log" || status=$?
+
+      if ((status == 0)); then
+        _MC_TARGET_KIND=mirror
+        _MC_TARGET_ID=$id
+        _MC_TRIAL_PASSED=yes
+        return 0
+      fi
+
+      # An interrupt ends the run, and no other mirror is tried.
+      ((status < 128)) || exit "$status"
+      _MC_SURVEY_BROKEN=$((_MC_SURVEY_BROKEN + 1))
+      log_warn "$id cannot be used"
+      log_excerpt "$log"
+    done
   done
 
-  die "$_MC_EXIT_PRECHECK" "No mirror could be used; the system was not changed"
+  ((_MC_SURVEY_STALE + _MC_SURVEY_BROKEN > 0)) ||
+    die "$_MC_EXIT_PRECHECK" "No mirror of the catalog answers for this system; the system was not changed"
+  die "$_MC_EXIT_PRECHECK" "No mirror could be used ($_MC_SURVEY_STALE more than $_MC_FRESH_LIMIT days" \
+    "behind, $_MC_SURVEY_BROKEN not working); the system was not changed. Use --mirror official," \
+    "or name a mirror with --mirror <id>."
 }
 
 flow_apply() {
