@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="mirrorctl" width="380">
+</p>
+
 # mirrorctl
 
 [English](../README.md) | **繁體中文**
