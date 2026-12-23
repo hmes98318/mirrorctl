@@ -116,7 +116,7 @@ plan_show() {
     fi
 
     printf '\n%s--- %s (%s)%s\n' "$_MC_C_BOLD" "$path" "$label" "$_MC_C_OFF"
-    diff_lines "$current" "$staged" | plan_paint
+    diff_lines "$current" "$staged" | text_redact_lines | plan_paint
   done
 
   printf '\n'

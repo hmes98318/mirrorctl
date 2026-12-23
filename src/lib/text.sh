@@ -98,6 +98,40 @@ text_fit_list() {
   fi
 }
 
+# What text_redact made last.
+_TEXT_REDACTED=''
+
+# text_redact LINE: sets _TEXT_REDACTED to LINE with its secrets replaced by
+# "***": the credentials of every address in it, and the whole value of a setting
+# that holds a user name or a password, as dnf and zypper write them. The line may
+# be one of a difference, and the setting may be commented out.
+text_redact() {
+  local rest=$1 out='' credentials='://[^/?#[:space:]]*@'
+  local setting='^([-+ ]?[[:space:]#;]*(proxy_)?(username|password)[[:space:]]*=[[:space:]]*)[^[:space:]]'
+
+  if [[ $rest =~ $setting ]]; then
+    _TEXT_REDACTED="${BASH_REMATCH[1]}***"
+    return
+  fi
+
+  while [[ $rest =~ $credentials ]]; do
+    out+=${rest%%"${BASH_REMATCH[0]}"*}'://***@'
+    rest=${rest#*"${BASH_REMATCH[0]}"}
+  done
+
+  _TEXT_REDACTED=$out$rest
+}
+
+# Copies the standard input to the standard output, redacting each line.
+text_redact_lines() {
+  local line
+
+  while IFS= read -r line || [[ -n $line ]]; do
+    text_redact "$line"
+    printf '%s\n' "$_TEXT_REDACTED"
+  done
+}
+
 # text_contains_word LIST WORD: succeeds when the space-separated LIST has WORD.
 text_contains_word() {
   [[ " $1 " == *" $2 "* ]]

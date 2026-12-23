@@ -27,17 +27,11 @@ _MC_REPORT_CLASS=()
 # the status report. No text keeps control characters, which files may hold and
 # which must not reach the terminal.
 entry_add() {
-  local address=${5//[[:cntrl:]]/ } word redacted=''
-  local -a words=()
+  local address
 
   # Files may hold credentials, which the report must not show.
-  if [[ $address == *@* ]]; then
-    read -r -a words <<<"$address"
-    for word in "${words[@]}"; do
-      redacted+=${redacted:+ }$(url_redact "$word")
-    done
-    address=$redacted
-  fi
+  text_redact "${5//[[:cntrl:]]/ }"
+  address=$_TEXT_REDACTED
 
   _MC_ENTRY_FILE+=("${1//[[:cntrl:]]/}")
   _MC_ENTRY_LABEL+=("$2")

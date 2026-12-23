@@ -193,6 +193,38 @@ void describe("apk failures", { concurrency: concurrency() }, () => {
     );
 
     void test(
+      `${run.label}: the output of a failed update is shown without its password`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(index(Math.floor(Date.now() / 1000)), (mirror) =>
+          withContainer(run, async (container) => {
+            await container.writeFile(
+              "/usr/local/bin/apk",
+              `#!/bin/sh
+case "$*" in
+  *--cache-dir*)
+    echo "ERROR: https://alice:s3cret@repo.corp.example/alpine: 401 Unauthorized" >&2
+    exit 1
+    ;;
+esac
+exec /sbin/apk "$@"
+`,
+            );
+            await container.mustSh("chmod 755 /usr/local/bin/apk");
+
+            const applied = await mirrorctl(
+              container,
+              `apply --mirror ${mirror.url}/alpine --yes`,
+            );
+
+            assertExit(applied, 4);
+            assert.doesNotMatch(applied.stdout + applied.stderr, /s3cret/);
+            assert.match(applied.stderr, /\*\*\*@repo\.corp\.example/);
+          }),
+        ),
+    );
+
+    void test(
       `${run.label}: a failed verification rolls the change back`,
       { skip: run.skip },
       () =>

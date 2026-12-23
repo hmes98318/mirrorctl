@@ -177,6 +177,44 @@ void describe("apt change summary", { concurrency: concurrency() }, () => {
   }
 });
 
+void describe("apt failure reports", { concurrency: concurrency() }, () => {
+  for (const run of debian13) {
+    void test(
+      `${run.label}: the output of a failed update is shown without its password`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          repository(() => new Date()),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await container.writeFile(
+                "/usr/local/bin/apt-get",
+                `#!/bin/sh
+case "$*" in
+  *update*)
+    echo "E: Failed to fetch https://alice:s3cret@repo.corp.example/debian  401 Unauthorized"
+    exit 100
+    ;;
+esac
+exec /usr/bin/apt-get "$@"
+`,
+              );
+              await container.mustSh("chmod 755 /usr/local/bin/apt-get");
+              await container.mustSh(WRITE_PLAIN_SCRIPT);
+
+              const applied = await container.sh(
+                proxied(mirror.url, `${TO_FIXED} --security official`),
+              );
+
+              assertExit(applied, 4);
+              assert.doesNotMatch(applied.stdout + applied.stderr, /s3cret/);
+              assert.match(applied.stderr, /\*\*\*@repo\.corp\.example/);
+            }),
+        ),
+    );
+  }
+});
+
 void describe("apt failures", { concurrency: concurrency() }, () => {
   const brokenSources = [
     {

@@ -128,7 +128,7 @@ apk_read_line() {
 # repository for the status report. BELOW is the path of a repository below its
 # tree when the line is laid out like an official one.
 apk_list() {
-  local label=kept state=enabled url=$6 name=$8 path
+  local label=kept state=enabled url=$6 name=$8 path authority
 
   [[ $2 != official ]] || label=official
   if [[ -n $3 ]]; then
@@ -139,8 +139,11 @@ apk_list() {
 
   [[ -n $url ]] || return 0
   if [[ -z $name ]]; then
-    # The last two parts of another address say most about what it holds.
+    # The last two parts of another address say most about what it holds. Its
+    # credentials are no part of that.
     path=${url#*://}
+    authority=${path%%/*}
+    path=${authority##*@}${path#"$authority"}
     path=${path%/}
     name=${path##*/}
     if [[ $path == */* ]]; then

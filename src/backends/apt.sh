@@ -797,7 +797,10 @@ apt_show_failure() {
   local line
   while IFS= read -r line; do
     case $line in
-      'E: '* | 'W: '* | 'Err:'* | '  '*) printf '    %s\n' "$line" >&2 ;;
+      'E: '* | 'W: '* | 'Err:'* | '  '*)
+        text_redact "$line"
+        printf '    %s\n' "$_TEXT_REDACTED" >&2
+        ;;
     esac
   done <"$1"
 }

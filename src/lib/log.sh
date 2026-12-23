@@ -87,7 +87,8 @@ log_error() {
 log_excerpt() {
   local line
   while IFS= read -r line; do
-    printf '    %s\n' "$line" >&2
+    text_redact "$line"
+    printf '    %s\n' "$_TEXT_REDACTED" >&2
   done < <(tail -n 15 "$1")
   log_notify
 }
