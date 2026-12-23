@@ -266,6 +266,31 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
     );
 
     void test(
+      `${run.label}: a terminal that changes size while no key is typed is drawn again`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          // The size changes a moment after a step, while the menu waits.
+          const resize = (rows: number) => () =>
+            container.mustSh(
+              `(sleep 1; stty -F "$(cat /tmp/tty)" rows ${String(rows)}) >/dev/null 2>&1 &`,
+            );
+
+          const session = await runOnTerminal(
+            container,
+            `tty >/tmp/tty; ${MENU}`,
+            [
+              { see: MAIN_MENU, before: resize(8) },
+              { see: /Terminal too small/, before: resize(30) },
+              { see: MAIN_MENU, type: "q" },
+            ],
+          );
+
+          assert.equal(session.code, 0, session.screen);
+        }),
+    );
+
+    void test(
       `${run.label}: Ctrl-C leaves the terminal as it was`,
       { skip: run.skip },
       () =>

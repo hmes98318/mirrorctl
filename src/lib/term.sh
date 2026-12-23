@@ -52,6 +52,8 @@ term_enter() {
   [[ -z $_TERM_SAVED ]] || return 0
   _TERM_SAVED=$(stty -g <&3) || die "$_MC_EXIT_ERROR" "Cannot read the settings of the terminal"
   stty -echo -icanon min 1 time 0 <&3
+  # Descriptor 4 never has anything to read, so that term_read_key can wait on it.
+  exec 4<> <(:)
   # The last sequence makes the mouse wheel send arrow keys, where supported.
   printf '\e[?1049h\e[?25l\e[?7l\e[?1007h' >&3
 }
@@ -62,6 +64,7 @@ term_leave() {
   # The terminal may be gone, which leaves nothing to restore.
   printf '\e[0m\e[?1007l\e[?7h\e[?25h\e[?1049l' >&3 || true
   stty "$_TERM_SAVED" <&3 || true
+  exec 4>&-
   _TERM_SAVED=''
 }
 
@@ -115,13 +118,20 @@ term_drain() {
 
 # Waits up to a second for a key and sets _TERM_KEY; fails when none arrived.
 term_read_key() {
-  local key='' status=0
+  local key='' moment
 
   _TERM_KEY=''
-  IFS= read -rsn1 -t 1 -u 3 key || status=$?
-  ((status <= 128)) || return 1 # the time ran out
 
-  if ((status != 0)); then
+  # Bash loses a key that arrives just as the time limit of a read ends. So the
+  # terminal is only watched meanwhile, which takes nothing from it, and read
+  # without a limit once something is there.
+  for ((moment = 0; moment < 20; moment++)); do
+    ! read -r -t 0 -u 3 || break
+    read -r -t 0.05 -u 4 || true
+  done
+  ((moment < 20)) || return 1
+
+  if ! IFS= read -rsn1 -u 3 key; then
     _TERM_KEY=closed
     return 0
   fi
