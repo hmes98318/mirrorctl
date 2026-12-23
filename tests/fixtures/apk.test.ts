@@ -43,18 +43,20 @@ void describe("apk repository files", { concurrency: concurrency() }, () => {
             result.stdout,
             `System: Alpine Linux v3.24, x86_64
 Package manager: apk
+Repositories: 5 official, 4 kept
 
 /etc/apk/repositories
-  official  enabled   http://dl-cdn.alpinelinux.org/alpine/v3.24/main/
-  official  enabled   https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.24/community
-  official  disabled  https://dl-cdn.alpinelinux.org/alpine/edge/main
-  official  enabled   @testing https://dl-cdn.alpinelinux.org/alpine/edge/testing
-  kept      enabled   https://packages.corp.example/alpine/v3.24/internal
-  kept      enabled   https://mirror.corp.example/alpine/v3.24/main
-  kept      enabled   https://mirrors.tuna.tsinghua.edu.cn/postmarketos/v25.12
-  kept      enabled   /srv/packages
+  ● v3.24/main            Official source               http://dl-cdn.alpinelinux.org/alpine/v3.24/main/
+  ● v3.24/community       Tsinghua University TUNA, CN  https://mirrors.tuna.tsinghua.edu.cn/alpine/v3.24/community
+  ○ edge/main             disabled                      https://dl-cdn.alpinelinux.org/alpine/edge/main
+  ● edge/testing          Official source               https://dl-cdn.alpinelinux.org/alpine/edge/testing  @testing
+  - v3.24/internal        kept                          https://packages.corp.example/alpine/v3.24/internal
+  - v3.24/main            kept                          https://mirror.corp.example/alpine/v3.24/main
+  - postmarketos/v25.12   kept                          https://mirrors.tuna.tsinghua.edu.cn/postmarketos/v25.12
+  - srv/packages          kept                          /srv/packages
+
 /etc/apk/repositories.d/extra.list
-  official  enabled   v2 https://dl-cdn.alpinelinux.org/alpine/v3.24 main community
+  ● v3.24 main community  Official source               https://dl-cdn.alpinelinux.org/alpine/v3.24  v2
 `,
           );
         }),

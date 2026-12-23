@@ -58,14 +58,16 @@ void describe("dnf repository files", { concurrency: concurrency() }, () => {
             result.stdout,
             `System: Rocky Linux 9.9 (Blue Onyx), ${rpmArch(run)}
 Package manager: dnf
+Repositories: 4 official, 1 kept
 
 /etc/yum.repos.d/epel.repo
-  official  enabled   epel  metalink=https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch
+  ● epel           Official mirror list  https://mirrors.fedoraproject.org/metalink?repo=epel-$releasever&arch=$basearch  metalink
+
 /etc/yum.repos.d/rocky.repo
-  official  enabled   baseos  mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=BaseOS-$releasever$rltype
-  official  enabled   crb  mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=CRB-$releasever$rltype
-  official  disabled  baseos-source  mirrorlist=https://mirrors.rockylinux.org/mirrorlist?arch=source&repo=BaseOS-$releasever-source$rltype
-  kept      enabled   internal  baseurl=http://repo.corp.example/rocky/$releasever/
+  ● baseos         Official mirror list  https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=BaseOS-$releasever$rltype  mirrorlist
+  ● crb            Official mirror list  https://mirrors.rockylinux.org/mirrorlist?arch=$basearch&repo=CRB-$releasever$rltype  mirrorlist
+  ○ baseos-source  disabled              https://mirrors.rockylinux.org/mirrorlist?arch=source&repo=BaseOS-$releasever-source$rltype  mirrorlist
+  - internal       kept                  http://repo.corp.example/rocky/$releasever/
 `,
           );
         }),

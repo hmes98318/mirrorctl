@@ -3,18 +3,17 @@
 # text. Both redraw when a key moves them or the terminal changes size, and
 # return any other key to their caller.
 
-# Plain ASCII texts around the view: the two parts of the title bar, and below it
-# a line that names the view and one with a note about it.
+# Texts above the view, each left out when empty: the two sides of the title
+# line, and below it a note about the view.
 _SCREEN_TITLE=''
 _SCREEN_CONTEXT=''
-_SCREEN_HEADLINE=''
 _SCREEN_NOTE=''
-# A style added to the headline.
-_SCREEN_HEADLINE_STYLE=''
-# Further rows between the title bar and the headline, with their styles.
+# Further rows between the title line and the note, with their styles.
 _SCREEN_BANNER=()
-# Pairs of a key and what it does, for the bottom line.
+# Pairs of a key and what it does, for the line of key hints, which follows the
+# content when _SCREEN_FOOTER_FOLLOWS is "yes" and stays at the bottom otherwise.
 _SCREEN_HINTS=()
+_SCREEN_FOOTER_FOLLOWS=no
 # The key that ended the view.
 _SCREEN_KEY=''
 
@@ -27,9 +26,10 @@ _SCREEN_MIN_COLS=40
 _LIST_ITEMS=()
 _LIST_CURSOR=0
 _LIST_TOP=0
-# What a row renderer returns: the row without styles, and with them.
-_ROW_PLAIN=''
+# What a row renderer returns: the row with its styles.
 _ROW_STYLED=''
+# A style of the pager may give the line with its own colors instead.
+_ROW_PAINTED=''
 
 # The pager: the lines to show, the first line and column in view, "yes" to draw
 # a frame around the lines, and the line that pager_line prepared last.
@@ -39,44 +39,77 @@ _PAGER_LEFT=0
 _PAGER_FRAMED=no
 _PAGER_TEXT=''
 
-# Starts a frame with the title bar, the banner, the headline, and the note.
+# Starts a frame with the title line, the banner, and the note.
 screen_header() {
-  local left=" $_SCREEN_TITLE" right="  $_SCREEN_CONTEXT " width i
+  local left=" $_SCREEN_TITLE" line used gap i
 
   term_frame_begin
-  width=$((_TERM_COLS - ${#left}))
-  if ((width > ${#right})); then
-    printf -v right '%*s' "$width" "$right"
-  fi
 
-  term_fit "$left$right" "$_TERM_COLS"
-  term_row "$_TERM_S_TITLE$_TERM_FIT$_TERM_S_OFF"
-  term_row
+  if [[ -n $_SCREEN_TITLE ]]; then
+    term_fit "$left" "$_TERM_COLS"
+    line=$_TERM_S_BOLD$_TERM_FIT
+
+    # The system goes to the right, when both fit.
+    text_columns "$left"
+    used=$_TEXT_COLUMNS
+    text_columns "$_SCREEN_CONTEXT"
+    if ((used + _TEXT_COLUMNS + 3 <= _TERM_COLS)); then
+      printf -v gap '%*s' $((_TERM_COLS - used - _TEXT_COLUMNS - 1)) ''
+      line=$_TERM_S_BOLD$left$_TERM_S_OFF$gap$_TERM_S_DIM$_SCREEN_CONTEXT
+    fi
+
+    term_row "$line$_TERM_S_OFF"
+    term_row
+  fi
 
   for ((i = 0; i < ${#_SCREEN_BANNER[@]}; i++)); do
     term_row "${_SCREEN_BANNER[i]}"
   done
 
-  term_fit "$_SCREEN_HEADLINE" $((_TERM_COLS - 3))
-  term_row "   $_TERM_S_BOLD$_SCREEN_HEADLINE_STYLE$_TERM_FIT$_TERM_S_OFF"
-  term_fit "$_SCREEN_NOTE" $((_TERM_COLS - 3))
-  term_row "   $_TERM_S_DIM$_TERM_FIT$_TERM_S_OFF"
+  if [[ -n $_SCREEN_NOTE ]]; then
+    term_fit "$_SCREEN_NOTE" $((_TERM_COLS - 1))
+    term_row " $_TERM_S_DIM$_TERM_FIT$_TERM_S_OFF"
+  fi
 }
 
-# Adds the line of key hints at the bottom of the frame. A line longer than the
-# screen is cut off, as the terminal does not wrap.
+# Prints how many rows screen_header takes.
+screen_header_rows() {
+  local rows=${#_SCREEN_BANNER[@]}
+
+  [[ -z $_SCREEN_TITLE ]] || rows=$((rows + 2))
+  [[ -z $_SCREEN_NOTE ]] || rows=$((rows + 1))
+  printf '%s' "$rows"
+}
+
+# Adds the line of key hints. A line too long for the screen loses its
+# separators, and then half of its space, as the terminal does not wrap.
 screen_footer() {
-  local i line=' '
+  local i plain='' line='' separator=' ' between=$((${#_SCREEN_HINTS[@]} / 2 - 1))
 
   for ((i = 0; i + 1 < ${#_SCREEN_HINTS[@]}; i += 2)); do
-    line+="$_TERM_S_KEY${_SCREEN_HINTS[i]}$_TERM_S_OFF ${_SCREEN_HINTS[i + 1]}   "
+    plain+="  ${_SCREEN_HINTS[i]} ${_SCREEN_HINTS[i + 1]}"
   done
 
-  while ((_TERM_DRAWN < _TERM_ROWS - 1)); do
-    term_row
+  # The line stays a column short of the screen, as clearing the rest of a row
+  # also clears the column that the cursor is on.
+  text_columns "${plain#  }"
+  if ((_TEXT_COLUMNS + 3 * between < _TERM_COLS - 1)); then
+    separator="  $_TERM_S_DIM|$_TERM_S_OFF  "
+  elif ((_TEXT_COLUMNS < _TERM_COLS - 1)); then
+    separator='  '
+  fi
+
+  for ((i = 0; i + 1 < ${#_SCREEN_HINTS[@]}; i += 2)); do
+    line+="${line:+$separator}$_TERM_S_KEY${_SCREEN_HINTS[i]}$_TERM_S_OFF ${_SCREEN_HINTS[i + 1]}"
   done
 
-  term_row "$line"
+  if [[ $_SCREEN_FOOTER_FOLLOWS == no ]]; then
+    while ((_TERM_DRAWN < _TERM_ROWS - 1)); do
+      term_row
+    done
+  fi
+
+  term_row " $line"
 }
 
 # Succeeds when the terminal is large enough; otherwise draws a note instead.
@@ -126,7 +159,7 @@ list_move() {
 # list_draw RENDERER DETAIL VISIBLE: draws the list with VISIBLE rows. RENDERER
 # is called as "RENDERER INDEX" and DETAIL, when not empty, as "DETAIL INDEX".
 list_draw() {
-  local renderer=$1 detail=$2 visible=$3 i total=${#_LIST_ITEMS[@]}
+  local renderer=$1 detail=$2 visible=$3 i row total=${#_LIST_ITEMS[@]}
 
   screen_header
 
@@ -139,8 +172,11 @@ list_draw() {
   for ((i = _LIST_TOP; i < _LIST_TOP + visible && i < total; i++)); do
     "$renderer" "$i"
     if ((i == _LIST_CURSOR)); then
-      term_fit "$_ROW_PLAIN" $((_TERM_COLS - 3))
-      term_row " $_TERM_S_KEY$_TERM_G_CURSOR$_TERM_S_OFF $_TERM_S_SELECTED$_TERM_FIT$_TERM_S_OFF"
+      # The chosen row keeps its colors. Its other text takes the style of the
+      # selection, and nothing in it stays dim.
+      row=${_ROW_STYLED//"$_TERM_S_DIM"/}
+      row=${row//"$_TERM_S_OFF"/$_TERM_S_OFF$_TERM_S_SELECTED}
+      term_row " $_TERM_S_KEY$_MC_G_CURSOR$_TERM_S_OFF $_TERM_S_SELECTED$row$_TERM_S_OFF"
     else
       term_row "   $_ROW_STYLED"
     fi
@@ -152,9 +188,11 @@ list_draw() {
     term_row
   fi
 
-  _ROW_STYLED=''
-  [[ -z $detail ]] || "$detail" "$_LIST_CURSOR"
-  term_row "   $_ROW_STYLED"
+  if [[ -n $detail ]]; then
+    _ROW_STYLED=''
+    "$detail" "$_LIST_CURSOR"
+    term_row "   $_ROW_STYLED"
+  fi
 
   screen_footer
   term_frame_end
@@ -174,9 +212,10 @@ screen_list() {
   while true; do
     [[ -z $3 ]] || "$3"
 
-    # The header takes four rows besides the banner, and four more follow the
-    # list.
-    visible=$((_TERM_ROWS - 8 - ${#_SCREEN_BANNER[@]}))
+    # Below the header come a row above the list, one below it, the detail of the
+    # chosen row, and the key hints.
+    visible=$((_TERM_ROWS - $(screen_header_rows) - 3))
+    [[ -z $2 ]] || visible=$((visible - 1))
     ((_LIST_CURSOR >= _LIST_TOP)) || _LIST_TOP=$_LIST_CURSOR
     ((_LIST_CURSOR < _LIST_TOP + visible)) || _LIST_TOP=$((_LIST_CURSOR - visible + 1))
 
@@ -230,12 +269,13 @@ screen_wrap() {
   _PAGER_LINES+=("$text")
 }
 
-# Prints how many of _PAGER_LINES fit on the screen: the header takes four rows,
-# and three more surround the lines, or four with a frame.
+# Prints how many of _PAGER_LINES fit on the screen: below the header come the
+# counter and the key hints, a frame, and a blank row after a note.
 pager_height() {
-  local around=7
-  [[ $_PAGER_FRAMED == no ]] || around=8
-  printf '%s' $((_TERM_ROWS - around))
+  local around=2
+  [[ -z $_SCREEN_NOTE ]] || around=3
+  [[ $_PAGER_FRAMED == no ]] || around=$((around + 1))
+  printf '%s' $((_TERM_ROWS - $(screen_header_rows) - around))
 }
 
 # pager_line STYLE INDEX: sets _PAGER_TEXT to what can be shown of a line, from
@@ -245,6 +285,7 @@ pager_line() {
   # Files may hold control characters, which must not reach the terminal.
   line=${line//[[:cntrl:]]/}
   _ROW_STYLED=''
+  _ROW_PAINTED=''
   "$1" "$line" "$2"
   _PAGER_TEXT=${line:_PAGER_LEFT}
 }
@@ -252,10 +293,10 @@ pager_line() {
 # pager_frame STYLE HEIGHT COUNTER: adds HEIGHT lines inside a frame, whose
 # bottom side holds COUNTER.
 pager_frame() {
-  local i side=$_TERM_S_DIM$_TERM_G_SIDE$_TERM_S_OFF
+  local i side=$_TERM_S_DIM$_MC_G_SIDE$_TERM_S_OFF
 
   term_rule $((_TERM_COLS - 4))
-  term_row " $_TERM_S_DIM$_TERM_G_TOP_LEFT$_TERM_RULE$_TERM_G_TOP_RIGHT$_TERM_S_OFF"
+  term_row " $_TERM_S_DIM$_MC_G_TOP_LEFT$_TERM_RULE$_MC_G_TOP_RIGHT$_TERM_S_OFF"
 
   for ((i = _PAGER_TOP; i < _PAGER_TOP + $2; i++)); do
     _ROW_STYLED=''
@@ -270,11 +311,12 @@ pager_frame() {
 
   # A piece of the side comes before the counter, which has a blank around it.
   term_rule $((_TERM_COLS - 7 - ${#3}))
-  term_row " $_TERM_S_DIM$_TERM_G_BOTTOM_LEFT$_TERM_G_RULE $3 $_TERM_RULE$_TERM_G_BOTTOM_RIGHT$_TERM_S_OFF"
+  term_row " $_TERM_S_DIM$_MC_G_BOTTOM_LEFT$_MC_G_RULE $3 $_TERM_RULE$_MC_G_BOTTOM_RIGHT$_TERM_S_OFF"
 }
 
 # pager_draw STYLE: draws the part of _PAGER_LINES that is in view. STYLE is
-# called as "STYLE LINE INDEX" and sets _ROW_STYLED to the style of that line.
+# called as "STYLE LINE INDEX" and sets _ROW_STYLED to the style of that line, or
+# _ROW_PAINTED, outside a frame, to a colored form that fits the screen.
 pager_draw() {
   local style=$1 visible i end counter total=${#_PAGER_LINES[@]}
 
@@ -285,20 +327,31 @@ pager_draw() {
   counter="lines $((total > 0 ? _PAGER_TOP + 1 : 0))-$end of $total"
 
   screen_header
-  term_row
+  [[ -z $_SCREEN_NOTE ]] || term_row
 
   if [[ $_PAGER_FRAMED == yes ]]; then
     pager_frame "$style" "$visible" "$counter"
   else
     for ((i = _PAGER_TOP; i < end; i++)); do
       pager_line "$style" "$i"
-      term_row " $_ROW_STYLED${_PAGER_TEXT:0:_TERM_COLS-2}$_TERM_S_OFF"
+
+      if [[ -n $_ROW_PAINTED ]]; then
+        term_row " $_ROW_PAINTED$_TERM_S_OFF"
+        continue
+      fi
+
+      text_cut "$_PAGER_TEXT" $((_TERM_COLS - 2))
+      term_row " $_ROW_STYLED$_TEXT_CUT$_TERM_S_OFF"
     done
 
-    while ((_TERM_DRAWN < _TERM_ROWS - 2)); do
-      term_row
-    done
+    if [[ $_SCREEN_FOOTER_FOLLOWS == no ]]; then
+      while ((_TERM_DRAWN < _TERM_ROWS - 2)); do
+        term_row
+      done
+    fi
 
+    # Nothing to count when everything is in view.
+    ((total > visible)) || counter=''
     term_row "$_TERM_S_DIM $counter$_TERM_S_OFF"
   fi
 

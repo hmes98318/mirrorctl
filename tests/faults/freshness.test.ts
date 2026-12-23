@@ -99,8 +99,8 @@ void describe("age of mirrors", { concurrency: concurrency() }, () => {
 
         return speedTest(run, aged(age), ({ stdout }) => {
           assert.match(stdout, /^MIRROR +CC +SPEED +UPDATED +STATUS *$/m);
-          assert.match(stdout, anyRow("behind 3d"));
-          assert.doesNotMatch(stdout, anyRow("current"));
+          assert.match(stdout, anyRow("! behind 3d"));
+          assert.doesNotMatch(stdout, anyRow("✓ current"));
         });
       },
     );
@@ -127,8 +127,8 @@ void describe("age of mirrors", { concurrency: concurrency() }, () => {
           quickFor(TAIWAN_HOST, withoutOfficial),
           ({ stdout, stderr }) => {
             assert.match(stderr, /compared with the newest one$/m);
-            assert.match(stdout, row("behind 10d"));
-            assert.match(stdout, anyRow("current"));
+            assert.match(stdout, row("✗ behind 10d"));
+            assert.match(stdout, anyRow("✓ current"));
           },
         );
       },
@@ -148,8 +148,8 @@ void describe("age of mirrors", { concurrency: concurrency() }, () => {
             : 361;
 
         return speedTest(run, aged(age), ({ stdout }) => {
-          assert.match(stdout, anyRow("behind 15d"));
-          assert.doesNotMatch(stdout, anyRow("current"));
+          assert.match(stdout, anyRow("✗ behind 15d"));
+          assert.doesNotMatch(stdout, anyRow("✓ current"));
         });
       },
     );
@@ -158,8 +158,8 @@ void describe("age of mirrors", { concurrency: concurrency() }, () => {
   // Rocky Linux publishes now and then, so a mirror gets a day to take over a
   // new publication before the whole time since the last one counts against it.
   const renewed = [
-    { official: 1, mirrored: 73, status: "current" },
-    { official: 48, mirrored: 121, status: "behind 3d" },
+    { official: 1, mirrored: 73, status: "✓ current" },
+    { official: 48, mirrored: 121, status: "! behind 3d" },
   ];
 
   for (const run of rocky) {

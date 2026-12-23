@@ -19,7 +19,6 @@ _TERM_FIT=''
 _TERM_RULE=''
 
 # Styles, empty without colors.
-_TERM_S_TITLE=''
 _TERM_S_HEADING=''
 _TERM_S_SELECTED=''
 _TERM_S_BOLD=''
@@ -29,51 +28,23 @@ _TERM_S_FAIR=''
 _TERM_S_BAD=''
 _TERM_S_KEY=''
 _TERM_S_OFF=''
-# Symbols, plain ASCII unless the terminal shows UTF-8.
-_TERM_G_CURSOR='>'
-_TERM_G_RULE='-'
-_TERM_G_SIDE='|'
-_TERM_G_TOP_LEFT='+'
-_TERM_G_TOP_RIGHT='+'
-_TERM_G_BOTTOM_LEFT='+'
-_TERM_G_BOTTOM_RIGHT='+'
-_TERM_G_ARROWS='Up/Down'
-_TERM_G_SIDEWAYS='Left/Right'
-
 # Succeeds when the terminal can move the cursor.
 term_supported() {
   [[ -n ${TERM:-} && $TERM != dumb ]] && command -v stty >/dev/null 2>&1
 }
 
-# Chooses colors unless NO_COLOR is set, and symbols unless the locale of the
-# user names another encoding than UTF-8.
+# Chooses colors unless NO_COLOR is set.
 term_init_style() {
-  if [[ -z ${NO_COLOR:-} ]]; then
-    _TERM_S_TITLE=$'\e[1;97;44m'
-    _TERM_S_HEADING=$'\e[1;33m'
-    _TERM_S_SELECTED=$'\e[1;30;46m'
-    _TERM_S_BOLD=$'\e[1m'
-    _TERM_S_DIM=$'\e[2m'
-    _TERM_S_GOOD=$'\e[32m'
-    _TERM_S_FAIR=$'\e[33m'
-    _TERM_S_BAD=$'\e[31m'
-    _TERM_S_KEY=$'\e[1;36m'
-    _TERM_S_OFF=$'\e[0m'
-  fi
-
-  case ${_MC_USER_LOCALE:-UTF-8} in
-    *[Uu][Tt][Ff]8* | *[Uu][Tt][Ff]-8*)
-      _TERM_G_CURSOR='❯'
-      _TERM_G_RULE='─'
-      _TERM_G_SIDE='│'
-      _TERM_G_TOP_LEFT='┌'
-      _TERM_G_TOP_RIGHT='┐'
-      _TERM_G_BOTTOM_LEFT='└'
-      _TERM_G_BOTTOM_RIGHT='┘'
-      _TERM_G_ARROWS='↑↓'
-      _TERM_G_SIDEWAYS='←→'
-      ;;
-  esac
+  [[ -z ${NO_COLOR:-} ]] || return 0
+  _TERM_S_HEADING=$'\e[1;33m'
+  _TERM_S_SELECTED=$'\e[1;36m'
+  _TERM_S_BOLD=$'\e[1m'
+  _TERM_S_DIM=$'\e[2m'
+  _TERM_S_GOOD=$'\e[32m'
+  _TERM_S_FAIR=$'\e[33m'
+  _TERM_S_BAD=$'\e[31m'
+  _TERM_S_KEY=$'\e[1;36m'
+  _TERM_S_OFF=$'\e[0m'
 }
 
 # Switches to the alternate screen, without echo, cursor, or line wrapping.
@@ -164,17 +135,19 @@ term_read_key() {
   esac
 }
 
-# term_fit TEXT WIDTH: sets _TERM_FIT to TEXT cut or padded to WIDTH bytes. That
-# many columns come out of ASCII text only; other text can take fewer.
+# term_fit TEXT WIDTH: sets _TERM_FIT to TEXT cut or padded to WIDTH columns.
 term_fit() {
   local width=$(($2 > 0 ? $2 : 0))
-  printf -v _TERM_FIT '%-*s' "$width" "${1:0:width}"
+
+  text_cut "$1" "$width"
+  text_columns "$_TEXT_CUT"
+  printf -v _TERM_FIT '%s%*s' "$_TEXT_CUT" $((width - _TEXT_COLUMNS)) ''
 }
 
 # term_rule WIDTH: sets _TERM_RULE to a horizontal line of WIDTH columns.
 term_rule() {
   printf -v _TERM_RULE '%*s' $(($1 > 0 ? $1 : 0)) ''
-  _TERM_RULE=${_TERM_RULE// /$_TERM_G_RULE}
+  _TERM_RULE=${_TERM_RULE// /$_MC_G_RULE}
 }
 
 term_frame_begin() {

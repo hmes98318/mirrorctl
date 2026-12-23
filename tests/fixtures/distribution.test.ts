@@ -8,7 +8,7 @@ import { describe, test } from "node:test";
 import { withContainer } from "../support/docker.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
 import { assertExit, mirrorctl, snapshot } from "../support/mirrorctl.ts";
-import { runOnTerminal } from "../support/terminal.ts";
+import { MAIN_MENU, runOnTerminal } from "../support/terminal.ts";
 
 const hosts = [
   ...(await runsFor("debian", ["debian-13"])),
@@ -42,7 +42,7 @@ void describe("piped script", { concurrency: concurrency() }, () => {
           const session = await runOnTerminal(
             container,
             "cat /mirrorctl/mirrorctl.sh | bash",
-            [{ see: /Switch back to the official sources/, type: "q" }],
+            [{ see: MAIN_MENU, type: "q" }],
           );
 
           assert.equal(session.code, 0, session.screen);

@@ -114,6 +114,18 @@ void describe("help", { concurrency: concurrency() }, () => {
             assert.match(result.stdout, /^ {2}-h, --help +Show this help$/m);
             assert.match(result.stdout, /restore \[<id>\]/);
             assert.match(result.stdout, /^The menu, apply, .* need root/m);
+            assert.match(
+              result.stdout,
+              /^ {2}sudo bash mirrorctl\.sh apply --mirror auto$/m,
+            );
+            assert.match(
+              result.stdout,
+              /^ {2}bash mirrorctl\.sh test --country TW$/m,
+            );
+            assert.match(
+              result.stdout,
+              /^ {2}sudo bash mirrorctl\.sh restore$/m,
+            );
           }),
       );
     }

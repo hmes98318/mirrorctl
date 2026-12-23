@@ -21,8 +21,6 @@ declare -gA _DNF_TABLE=()
 # One element per official section: its index among the parsed sections.
 _DNF_E_SECTION=()
 # Lines of the status report, by file.
-_DNF_LIST_FILE=()
-_DNF_LIST_LINE=()
 # Kept sections that carry an official id.
 _DNF_LOOKALIKES=()
 # Sections whose sources are in use: the official ones, and those in the file of
@@ -123,9 +121,33 @@ dnf_classify() {
   return 1
 }
 
+# dnf_entry FILE LABEL STATE ID SOURCES: records a repository for the status
+# report, with the address that it names, or every setting when it has several.
+dnf_entry() {
+  local sources=$5 first=${5%%$'\n'*} line address note='' url kind=direct
+
+  # An address of its own wins over a list of mirrors.
+  while IFS= read -r line; do
+    [[ $line != baseurl=* ]] || first=$line
+  done <<<"$sources"
+
+  [[ -z $first || $first == baseurl=* ]] || kind=list
+  url=${first#*=}
+  url=${url%%[ ,]*}
+
+  if [[ $sources == *$'\n'* ]]; then
+    address=${sources//$'\n'/ }
+  else
+    address=${sources#*=}
+    [[ -z $sources || $sources == baseurl=* ]] || note=${sources%%=*}
+  fi
+
+  entry_add "$1" "$2" "$3" "$4" "$address" "$note" "$(repo_expand "$url")" "$kind"
+}
+
 # dnf_read_section INDEX: records one parsed section.
 dnf_read_section() {
-  local i=$1 id file line state=enabled label=kept enabled=yes sources
+  local i=$1 id file state=enabled label=kept enabled=yes sources
 
   id=${_REPO_ID[i]}
   file=${_REPO_FILE[i]}
@@ -140,9 +162,7 @@ dnf_read_section() {
     _DNF_CURRENT+=("$i")
   fi
 
-  _DNF_LIST_FILE+=("$file")
-  printf -v line '%-8s  %-8s  %s  %s' "$label" "$state" "$id" "${sources//$'\n'/ }"
-  _DNF_LIST_LINE+=("$line")
+  dnf_entry "$file" "$label" "$state" "$id" "$sources"
 }
 
 backend_dnf_read_state() {
@@ -173,20 +193,6 @@ backend_dnf_report_kept() {
 
 backend_dnf_has_official() {
   ((${#_DNF_E_SECTION[@]} > 0))
-}
-
-# Prints the sections below the name of their file.
-backend_dnf_status() {
-  local i file=''
-
-  for ((i = 0; i < ${#_DNF_LIST_FILE[@]}; i++)); do
-    if [[ ${_DNF_LIST_FILE[i]} != "$file" ]]; then
-      file=${_DNF_LIST_FILE[i]}
-      printf '%s\n' "$file"
-    fi
-
-    printf '  %s\n' "${_DNF_LIST_LINE[i]}"
-  done
 }
 
 # dnf_current_section ID: prints the sources in use by the section read last, when
@@ -221,6 +227,46 @@ backend_dnf_current() {
   for i in ${_DNF_CURRENT[@]+"${_DNF_CURRENT[@]}"}; do
     repo_entries "$i"
     dnf_current_section "${_REPO_ID[i]}"
+  done
+}
+
+# dnf_planned_address ID SOURCES: prints "KIND URL ID" for each address that the
+# source settings leave a repository with, one "key=value" line each. Of a key
+# that repeats, the last line counts; commented lines do not.
+dnf_planned_address() {
+  local line key url kind=direct
+  local -A value=()
+  local -a addresses=()
+
+  while IFS= read -r line; do
+    case $line in
+      baseurl=* | metalink=* | mirrorlist=*) value[${line%%=*}]=${line#*=} ;;
+    esac
+  done <<<"$2"
+
+  for key in baseurl metalink mirrorlist; do
+    url=${value[$key]-}
+    [[ $key != baseurl ]] || url=${url//,/ }
+    read -r -a addresses <<<"$url"
+
+    if ((${#addresses[@]} > 0)); then
+      for url in "${addresses[@]}"; do
+        printf '%s %s %s\n' "$kind" "$(repo_expand "$url")" "$1"
+      done
+      return 0
+    fi
+
+    kind=list
+  done
+}
+
+# Prints what the chosen sources leave the official repositories with, like
+# backend_dnf_current.
+backend_dnf_planned() {
+  local k
+
+  for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
+    ((_DNF_E_ENABLED[k] == 0)) || dnf_planned_address "${_DNF_E_ID[k]}" "${_DNF_E_SOURCE[k]}"
   done
 }
 

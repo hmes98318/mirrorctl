@@ -18,6 +18,15 @@ export const KEYS = {
   interrupt: "\u0003",
 } as const;
 
+/** Text that only the main menu of mirrorctl shows, in its key hints. */
+export const MAIN_MENU = /1-6 jump/;
+
+/** The title line of the mirror list, which the main menu does not show. */
+export const MIRROR_LIST = /› Choose a mirror/;
+
+/** The review of changes, drawn down to its key hints. */
+export const REVIEW = /› Review[\s\S]*Enter apply/;
+
 /** One step of a session: wait until the text shows up, then type. */
 export interface Step {
   /** Text expected in the output that followed the previous step. */

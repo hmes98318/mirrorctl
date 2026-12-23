@@ -58,6 +58,9 @@ flow_on_exit() {
   exit "$status"
 }
 
+# What the review of a change calls it, as a sentence.
+_MC_REVIEW_TITLE=''
+
 # Creates the staging directory and makes sure that it is removed, and an
 # unfinished change rolled back, however the run ends.
 flow_traps() {
@@ -108,28 +111,22 @@ flow_review() {
   fi
 }
 
+# Reports every repository, its source, and who provides it. Inside the interface
+# the system is named above the view, and the counts share a line.
 flow_status() {
   detect_system
   detect_warn_eol
   backend read_state
-  printf 'System: %s, %s\n' "$_MC_OS_PRETTY" "$_MC_ARCH"
-  printf 'Package manager: %s\n\n' "$_MC_BACKEND"
-  backend status | flow_paint_status
-}
 
-# Colors the report of a backend: file names and the label of each entry.
-flow_paint_status() {
-  local line
+  if [[ $_MC_MENU == yes ]]; then
+    printf '\t%s %s %s\n\t\n' "$_MC_BACKEND" "$_MC_G_DOT" "$(report_counts noun)"
+  else
+    printf 'System: %s, %s\n' "$_MC_OS_PRETTY" "$_MC_ARCH"
+    printf 'Package manager: %s\n' "$_MC_BACKEND"
+    printf '%s: %s\n\n' "${_MC_ENTRY_NOUN^}" "$(report_counts)"
+  fi
 
-  while IFS= read -r line; do
-    case $line in
-      /*) line=$_MC_C_BOLD$line$_MC_C_OFF ;;
-      '  official'*) line="  ${_MC_C_GREEN}official$_MC_C_OFF${line#  official}" ;;
-      '  kept'*) line="  ${_MC_C_YELLOW}kept$_MC_C_OFF${line#  kept}" ;;
-    esac
-
-    printf '%s\n' "$line"
-  done
+  report_print
 }
 
 # "yes" once the package manager has read the new sources of the chosen mirror, so
@@ -204,6 +201,9 @@ flow_choose_mirror() {
       # An interrupt ends the run, and no other mirror is tried.
       ((status < 128)) || exit "$status"
       _MC_SURVEY_BROKEN=$((_MC_SURVEY_BROKEN + 1))
+      # The interface marks the stage that failed, which the next one does not
+      # tell.
+      [[ $_MC_MENU != yes ]] || printf '\036failed\n'
       log_warn "$id cannot be used"
       log_excerpt "$log"
     done
@@ -217,6 +217,8 @@ flow_choose_mirror() {
 }
 
 flow_apply() {
+  local before
+
   [[ $_MC_ROOT == / || $_MC_OPT_DRY_RUN == yes ]] ||
     cli_reject "--root only inspects; use it with status or --dry-run"
   target_init
@@ -235,7 +237,10 @@ flow_apply() {
       "--replace-url <url>, or rebuild the default sources with --reset."
 
   [[ $_MC_TARGET_KIND != auto ]] || flow_choose_mirror
+  # Read before resolving, which may replace the entries with the default ones.
+  before=$(backend current)
   backend resolve
+  report_changes "$before" "$(backend planned)"
   backend plan
 
   if plan_is_empty; then
@@ -253,6 +258,7 @@ flow_apply() {
     backend trial || die "$_MC_EXIT_PRECHECK" "The trial failed; the system was not changed"
   fi
 
+  _MC_REVIEW_TITLE="Switch to $(target_title)."
   flow_review || return 0
   backup_new || die "$_MC_EXIT_PRECHECK" "Cannot write a backup; the system was not changed"
 
@@ -264,8 +270,22 @@ flow_apply() {
   backend verify || die "$_MC_EXIT_ERROR" "Verification failed"
   _MC_TXN='done'
 
-  # Some repositories may use another source, which the messages above name.
-  log_success "Done: applied the configuration for ${_MC_TARGET_ID}."
-  log_info "Backup: $_MC_BACKUP_DIR (undo with: mirrorctl.sh restore)"
+  flow_summary
   flow_changed
+}
+
+# Tells what the change that has just been applied made of the sources, and how
+# to undo it. Some repositories may use another source than the chosen one.
+flow_summary() {
+  local backup=${_MC_BACKUP_DIR##*/}
+
+  if [[ $_MC_MENU == yes ]]; then
+    log_success "Switched to $(target_title)"
+    report_change_lines applied $((_TERM_COLS - 3))
+    log_info "  Backup ${backup%%-*}: undo with Restore in the main menu"
+  else
+    log_success "Done: applied the configuration for ${_MC_TARGET_ID}."
+    report_change_lines applied
+    log_info "Backup: $_MC_BACKUP_DIR (undo with: mirrorctl.sh restore)"
+  fi
 }

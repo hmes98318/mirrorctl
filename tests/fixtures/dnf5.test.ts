@@ -32,14 +32,14 @@ void describe("dnf5 override file", { concurrency: concurrency() }, () => {
           assert.match(result.stdout, /^Package manager: dnf5$/m);
           const lines = result.stdout.split("\n");
 
-          // The lines that the report must have, which are left once found.
+          // The rows that the report must have, which are left once found.
           assert.deepEqual(
             [
-              "  kept      enabled   fedora  baseurl=https://mirror.example.internal/fedora/releases/$releasever/Everything/$basearch/os/",
-              `  official  enabled   fedora-source  ${METALINK}fedora-source-$releasever&arch=$basearch`,
-              `  official  disabled  updates-testing  ${METALINK}updates-testing-f$releasever&arch=$basearch`,
-              `  kept      enabled   fedora-cisco-openh264  ${METALINK}fedora-cisco-openh264-$releasever&arch=$basearch`,
-            ].filter((line) => !lines.includes(line)),
+              /^ {2}- fedora +kept +https:\/\/mirror\.example\.internal\/fedora\/releases\/\$releasever\/Everything\/\$basearch\/os\/$/,
+              /^ {2}● fedora-source +Official mirror list +https:\/\/mirrors\.fedoraproject\.org\/metalink\?repo=fedora-source-\$releasever&arch=\$basearch +metalink$/,
+              /^ {2}○ updates-testing +disabled +https:\/\/mirrors\.fedoraproject\.org\/metalink\?repo=updates-testing-f\$releasever&arch=\$basearch +metalink$/,
+              /^ {2}- fedora-cisco-openh264 +kept +https:\/\/mirrors\.fedoraproject\.org\/metalink\?repo=fedora-cisco-openh264-\$releasever&arch=\$basearch +metalink$/,
+            ].filter((row) => !lines.some((line) => row.test(line))),
             [],
             result.stdout,
           );

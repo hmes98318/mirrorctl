@@ -201,7 +201,7 @@ void describe("dnf mirror speed", { concurrency: concurrency() }, () => {
           assertExit(result, 0);
           assert.match(
             result.stdout,
-            /^[a-z0-9-]+ +([A-Z]{2}|--) +\d+(\.\d)? [KM]B\/s +\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC +(current|behind)$/m,
+            /^[a-z0-9-]+ +([A-Z]{2}|--) +\d+(\.\d)? [KM]B\/s +\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC +(✓ current|! behind \d+d|✗ behind \d+d)$/m,
           );
         }),
     );

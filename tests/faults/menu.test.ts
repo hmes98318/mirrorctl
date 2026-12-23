@@ -19,7 +19,14 @@ import type { FakeMirror, Handler } from "../support/fake-mirror.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
 import { FIXED_MIRROR } from "../support/mirror.ts";
 import { plainMirrorctl, snapshot } from "../support/mirrorctl.ts";
-import { KEYS, lastFrame, runOnTerminal } from "../support/terminal.ts";
+import {
+  KEYS,
+  lastFrame,
+  MAIN_MENU,
+  MIRROR_LIST,
+  REVIEW,
+  runOnTerminal,
+} from "../support/terminal.ts";
 import type { Session, Step } from "../support/terminal.ts";
 
 const DEBIAN_SOURCES = "/etc/apt/sources.list.d/debian.sources";
@@ -55,29 +62,35 @@ function menu(proxy: FakeMirror, zone = "Asia/Hong_Kong"): string {
 
 /** Steps from the main menu to the review of a switch to the first mirror. */
 const TO_THE_MIRRORS: readonly Step[] = [
-  { see: /What do you want to do\?/, type: "1" },
+  { see: MAIN_MENU, type: "1" },
   {
-    see: /Choose a mirror[\s\S]*, (answered|lacks this release|not checked)/,
+    see: /› Choose a mirror[\s\S]*, (answered|lacks this release|not checked)/,
     type: KEYS.enter,
   },
 ];
 
 /** Steps from a result back to the main menu and out of the interface. */
 const AND_QUIT: readonly Step[] = [
-  { see: /What do you want to do\?/, type: "q" },
+  { see: MAIN_MENU, type: "q" },
   { see: /status \d+/ },
 ];
 
 /**
  * The result view of an action that changed nothing or did not finish, whose
- * headline says how it ended.
+ * last lines say how it ended.
  */
-function result(headline: string): RegExp {
-  return new RegExp(`${headline}[\\s\\S]*Enter menu`);
+function result(ending: string): RegExp {
+  return new RegExp(`${ending}[\\s\\S]*Enter menu`);
 }
 
+/** The list of backups, drawn down to its key hints. */
+const BACKUPS = /› Restore[\s\S]*Enter restore/;
+
+/** The list of measured mirrors, drawn down to its key hints. */
+const MEASURED = /› Test[\s\S]*Enter switch/;
+
 /** The result view of an action that changed the system. */
-const CHANGED = /Done[\s\S]*Enter quit[\s\S]*m main menu/;
+const CHANGED = /✓ (Switched to|Restored)[\s\S]*Enter quit[\s\S]*m main menu/;
 
 /** What stays on the terminal after a change that could not be rolled back. */
 const ROLLBACK_FAILURE =
@@ -145,7 +158,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: /Review the changes/, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
               { see: CHANGED, type: KEYS.enter },
               { see: /status \d+/ },
             ]);
@@ -153,7 +166,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
             assertOneInterface(session);
             assert.match(
               lastFrame(session, /Enter quit/),
-              /applied the configuration for xtom-hk/,
+              /Switched to xTom Hong Kong, HK/,
             );
             // The normal screen gets none of the messages.
             assert.match(afterTheInterface(session), /^\s*status 0\s*$/);
@@ -161,6 +174,64 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
               await container.readFile(DEBIAN_SOURCES),
               /http:\/\/mirror\.xtom\.com\.hk\/debian/,
             );
+          }),
+        ),
+    );
+
+    void test(
+      `${run.label}: Auto switches to a mirror without showing the list`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(current, (proxy) =>
+          withContainer(run, async (container) => {
+            await standInApt(container);
+
+            const session = await runOnTerminal(container, menu(proxy), [
+              { see: MAIN_MENU, type: "2" },
+              { see: REVIEW, type: KEYS.enter },
+              { see: CHANGED, type: KEYS.enter },
+              { see: /status \d+/ },
+            ]);
+
+            assertOneInterface(session);
+            assert.match(lastFrame(session, /Enter quit/), /Switched to \S/);
+            assert.doesNotMatch(session.screen, MIRROR_LIST);
+            assert.doesNotMatch(
+              await container.readFile(DEBIAN_SOURCES),
+              /deb\.debian\.org\/debian$/m,
+            );
+          }),
+        ),
+    );
+
+    void test(
+      `${run.label}: the review and the result say which repositories move where`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(current, (proxy) =>
+          withContainer(run, async (container) => {
+            await standInApt(container);
+
+            const session = await runOnTerminal(container, menu(proxy), [
+              ...TO_THE_MIRRORS,
+              { see: REVIEW, type: KEYS.enter },
+              { see: CHANGED, type: KEYS.enter },
+              { see: /status \d+/ },
+            ]);
+            const review = lastFrame(session, /Enter apply/);
+            const result = lastFrame(session, /Enter quit/);
+
+            assert.match(
+              review,
+              /Switch to xTom Hong Kong, HK\. Nothing is written yet\./,
+            );
+            assert.match(
+              review,
+              /trixie, \S[^\n]* deb\.debian\.org +→ +mirror\.xtom\.com\.hk/,
+            );
+            assert.match(review, /1 file to change/);
+            assert.match(result, /trixie, \S[^\n]* mirror\.xtom\.com\.hk/);
+            assert.match(result, /Backup 0001/);
           }),
         ),
     );
@@ -175,7 +246,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: /Review the changes/, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
               { see: CHANGED, type: "q" },
               { see: /status \d+/ },
             ]);
@@ -201,15 +272,15 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
               const session = await runOnTerminal(container, menu(proxy), [
                 ...TO_THE_MIRRORS,
-                { see: /Review the changes/, type: KEYS.enter },
+                { see: REVIEW, type: KEYS.enter },
                 { see: CHANGED, type: key },
                 ...AND_QUIT,
               ]);
 
               assertOneInterface(session);
               assert.match(
-                lastFrame(session, /What do you want to do\?/),
-                /mirror\.xtom\.com\.hk +xTom Hong Kong, HK/,
+                lastFrame(session, MAIN_MENU),
+                /xTom Hong Kong, HK +mirror\.xtom\.com\.hk/,
               );
             }),
           ),
@@ -228,9 +299,9 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
             );
 
             const session = await runOnTerminal(container, menu(proxy), [
-              { see: /What do you want to do\?/, type: "5" },
-              { see: /Undo the apply[\s\S]*q back/, type: KEYS.enter },
-              { see: /Review the changes/, type: KEYS.enter },
+              { see: MAIN_MENU, type: "6" },
+              { see: BACKUPS, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
               {
                 see: CHANGED,
                 // Another program changes the sources while the result shows.
@@ -246,9 +317,9 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
             ]);
 
             assertOneInterface(session);
-            const frame = lastFrame(session, /What do you want to do\?/);
+            const frame = lastFrame(session, MAIN_MENU);
 
-            assert.match(frame, /deb\.debian\.org +Official source/);
+            assert.match(frame, /Official source +deb\.debian\.org/);
             assert.doesNotMatch(frame, /xtom|later\.example/);
           }),
         ),
@@ -269,8 +340,8 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
                 see: /Testing the new configuration/,
                 type: `${KEYS.enter}${KEYS.enter}y`,
               },
-              { see: /Review the changes/, type: "q" },
-              { see: result("Finished"), type: KEYS.enter },
+              { see: REVIEW, type: "q" },
+              { see: result("Nothing was changed"), type: KEYS.enter },
               ...AND_QUIT,
             ]);
 
@@ -295,7 +366,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: result("Failed"), type: KEYS.enter },
+              { see: result("✗ Failed"), type: KEYS.enter },
               ...AND_QUIT,
             ]);
 
@@ -321,15 +392,72 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: /Review the changes/, type: KEYS.enter },
-              { see: /Verifying/, type: KEYS.interrupt },
-              { see: result("Interrupted"), type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
+              { see: /› Verifying/, type: KEYS.interrupt },
+              { see: result("✗ Interrupted"), type: KEYS.enter },
               ...AND_QUIT,
             ]);
+            const frame = lastFrame(session, /Enter menu/);
 
             assertOneInterface(session);
-            assert.match(lastFrame(session, /Enter menu/), /rolled back/);
+            assert.match(frame, /✗ Verifying/);
+            assert.match(frame, /✗ Interrupted: the change was rolled back/);
             assert.equal(await snapshot(container, "/etc/apt"), original);
+          }),
+        ),
+    );
+
+    void test(
+      `${run.label}: a failed stage and the outcome of the run are marked`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(current, (proxy) =>
+          withContainer(run, async (container) => {
+            await standInApt(container, { trial: "exit 100" });
+
+            const session = await runOnTerminal(container, menu(proxy), [
+              ...TO_THE_MIRRORS,
+              { see: result("✗ Failed"), type: KEYS.enter },
+              ...AND_QUIT,
+            ]);
+            const frame = lastFrame(session, /Enter menu/);
+
+            assert.match(frame, /✓ Checking the sources/);
+            assert.match(frame, /✗ Testing the new configuration/);
+            assert.match(
+              frame,
+              /✗ Failed \(exit status \d+\): nothing was changed/,
+            );
+          }),
+        ),
+    );
+
+    void test(
+      `${run.label}: Auto marks the mirror that it could not use and goes on`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(current, (proxy) =>
+          withContainer(run, async (container) => {
+            // Only the first trial fails.
+            await standInApt(container, {
+              trial: "[ -e /tmp/tried ] || { touch /tmp/tried; exit 100; }",
+            });
+
+            const session = await runOnTerminal(
+              container,
+              menu(proxy),
+              [
+                { see: MAIN_MENU, type: "2" },
+                { see: REVIEW, type: KEYS.enter },
+                { see: CHANGED, type: KEYS.enter },
+                { see: /status \d+/ },
+              ],
+              { rows: 60 },
+            );
+            const frame = lastFrame(session, /Enter quit/);
+
+            assert.match(frame, /✗ Testing the new configuration with \S+/);
+            assert.match(frame, /✓ Testing the new configuration with \S+/);
           }),
         ),
     );
@@ -344,7 +472,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
         ],
         steps: [
           ...TO_THE_MIRRORS,
-          { see: result("Failed"), type: KEYS.enter },
+          { see: result("✗ Failed"), type: KEYS.enter },
           ...AND_QUIT,
         ],
       },
@@ -358,8 +486,8 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
         ],
         steps: [
           ...TO_THE_MIRRORS,
-          { see: /Review the changes/, type: KEYS.enter },
-          { see: result("Failed"), type: KEYS.enter },
+          { see: REVIEW, type: KEYS.enter },
+          { see: result("✗ Failed"), type: KEYS.enter },
           ...AND_QUIT,
         ],
       },
@@ -400,9 +528,9 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: result("Failed"), type: KEYS.enter },
+              { see: result("✗ Failed"), type: KEYS.enter },
               ...TO_THE_MIRRORS,
-              { see: /Review the changes/, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
               { see: CHANGED, type: KEYS.enter },
               { see: /status \d+/ },
             ]);
@@ -453,8 +581,8 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: /Review the changes/, type: KEYS.enter },
-              { see: result("Failed"), type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
+              { see: result("✗ Failed"), type: KEYS.enter },
               ...AND_QUIT,
             ]);
 
@@ -482,10 +610,10 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
-              { see: /Review the changes/, type: KEYS.enter },
-              { see: result("Failed"), type: KEYS.enter },
-              { see: /What do you want to do\?/, type: "2" },
-              { see: /Review the changes/, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
+              { see: result("✗ Failed"), type: KEYS.enter },
+              { see: MAIN_MENU, type: "3" },
+              { see: REVIEW, type: KEYS.enter },
               { see: CHANGED, type: KEYS.enter },
               { see: /status \d+/ },
             ]);
@@ -518,7 +646,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
               const session = await runOnTerminal(container, menu(proxy), [
                 ...TO_THE_MIRRORS,
                 { see: /keep these sources\?[\s\S]*y yes/, type: key },
-                { see: /Review the changes/, type: KEYS.enter },
+                { see: REVIEW, type: KEYS.enter },
                 { see: CHANGED, type: KEYS.enter },
                 { see: /status \d+/ },
               ]);
@@ -559,8 +687,8 @@ void describe(
                 menu(proxy, "Asia/Shanghai"),
                 [
                   ...TO_THE_MIRRORS,
-                  { see: /Review the changes/, type: KEYS.interrupt },
-                  { see: result("Interrupted"), type: KEYS.enter },
+                  { see: REVIEW, type: KEYS.interrupt },
+                  { see: result("✗ Interrupted"), type: KEYS.enter },
                   ...AND_QUIT,
                 ],
               );
@@ -582,7 +710,7 @@ const rocky9 = await runsFor("rocky", ["rocky-9"]);
 void describe("speed test in the menu", { concurrency: concurrency() }, () => {
   for (const run of rocky9) {
     void test(
-      `${run.label}: the speed test shows its progress and results inside the interface`,
+      `${run.label}: the speed test shows its progress and then lists the mirrors`,
       { skip: run.skip },
       () =>
         withFakeMirror(current, (proxy) =>
@@ -591,17 +719,49 @@ void describe("speed test in the menu", { concurrency: concurrency() }, () => {
               container,
               menu(proxy),
               [
-                { see: /What do you want to do\?/, type: "4" },
-                { see: result("Finished"), type: KEYS.enter },
+                { see: MAIN_MENU, type: "5" },
+                { see: MEASURED, type: "q" },
                 ...AND_QUIT,
               ],
               { rows: 60 },
             );
+            const list = lastFrame(session, MEASURED);
 
             assertOneInterface(session);
+            assert.match(session.screen, /12\/12 mirrors/);
+            assert.match(list, /12 fastest-answering of \d+ nearby mirrors/);
+            assert.match(list, /MIRROR +CC +SPEED +STATUS/);
+            // The fake mirror serves no package index to measure the speed with.
             assert.match(
-              lastFrame(session, /Enter menu/),
-              /Measured 12 of 12 mirrors[\s\S]*MIRROR +CC +SPEED[\s\S]*answered fastest were measured/,
+              list,
+              /[a-z0-9-]+ +(?:[A-Z]{2}|--) +(?:[\d.]+ [KM]B\/s|-) +✗ incomplete/,
+            );
+          }),
+        ),
+    );
+  }
+
+  for (const run of debian13) {
+    void test(
+      `${run.label}: Enter on a measured mirror switches to it`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(current, (proxy) =>
+          withContainer(run, async (container) => {
+            await standInApt(container);
+
+            const session = await runOnTerminal(container, menu(proxy), [
+              { see: MAIN_MENU, type: "5" },
+              { see: MEASURED, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
+              { see: CHANGED, type: KEYS.enter },
+              { see: /status \d+/ },
+            ]);
+
+            assertOneInterface(session);
+            assert.doesNotMatch(
+              await container.readFile(DEBIAN_SOURCES),
+              /deb\.debian\.org\/debian$/m,
             );
           }),
         ),
@@ -624,7 +784,7 @@ void describe("restoring in the menu", { concurrency: concurrency() }, () => {
     }
   };
 
-  const toTheBackups: Step = { see: /What do you want to do\?/, type: "5" };
+  const toTheBackups: Step = { see: MAIN_MENU, type: "6" };
 
   for (const run of debian13) {
     void test(
@@ -638,9 +798,9 @@ void describe("restoring in the menu", { concurrency: concurrency() }, () => {
 
             const session = await runOnTerminal(container, menu(proxy), [
               toTheBackups,
-              { see: /Undo the apply/, type: KEYS.enter },
-              { see: /Review the changes[\s\S]*Enter apply/, type: "q" },
-              { see: result("Finished"), type: KEYS.enter },
+              { see: BACKUPS, type: KEYS.enter },
+              { see: REVIEW, type: "q" },
+              { see: result("Nothing was changed"), type: KEYS.enter },
               ...AND_QUIT,
             ]);
 
@@ -652,16 +812,23 @@ void describe("restoring in the menu", { concurrency: concurrency() }, () => {
         ),
     );
 
+    const stamp = String.raw`\d{4}-\d\d-\d\d \d\d:\d\d +`;
     const lists = [
-      { name: "with the first backup", setup: ":", offered: true },
+      {
+        name: "with the first backup",
+        setup: ":",
+        offered: true,
+        rows: new RegExp(`${stamp}official[\\s\\S]*${stamp}twds`),
+      },
       {
         name: "without the first backup",
         setup: "rm -r /var/backups/mirrorctl/0001-*",
         offered: false,
+        rows: new RegExp(`${stamp}official`),
       },
     ];
 
-    for (const { name, setup, offered } of lists) {
+    for (const { name, setup, offered, rows } of lists) {
       void test(
         `${run.label}: the backups ${name} offer the original state: ${String(offered)}`,
         { skip: run.skip },
@@ -673,16 +840,15 @@ void describe("restoring in the menu", { concurrency: concurrency() }, () => {
 
               const session = await runOnTerminal(container, menu(proxy), [
                 toTheBackups,
-                { see: /Undo the apply[\s\S]*q back/, type: "q" },
+                { see: BACKUPS, type: "q" },
                 ...AND_QUIT,
               ]);
+              const list = lastFrame(session, BACKUPS);
 
-              assert.equal(
-                lastFrame(session, /Undo the apply/).includes(
-                  "before the first apply",
-                ),
-                offered,
-              );
+              assert.match(list, /CHANGED AT \(UTC\) +SWITCHED TO/);
+              // Newest first: the switch back to official, then the mirror.
+              assert.match(list, rows);
+              assert.equal(list.includes("Before the first change"), offered);
             }),
           ),
       );

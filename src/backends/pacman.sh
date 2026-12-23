@@ -15,8 +15,6 @@ _PACMAN_OFFICIAL=(https://geo.mirror.pkgbuild.com https://fastly.mirror.pkgbuild
 _PACMAN_SERVERS=()
 _PACMAN_CACHE=()
 _PACMAN_LISTED=no
-# Lines of the status report.
-_PACMAN_STATUS=()
 # Tree addresses of the planned servers; empty when the list stays as it is.
 _PACMAN_NEW=()
 # Official repositories that pacman.conf enables, the lines of its options, and
@@ -29,7 +27,7 @@ declare -gA _PACMAN_SETTINGS=()
 
 # pacman_read_line LINE: records one line of the mirror list.
 pacman_read_line() {
-  local line entry
+  local line
 
   text_trim "$1"
   line=$_TEXT_TRIMMED
@@ -37,12 +35,10 @@ pacman_read_line() {
   if [[ $line =~ ^Server[[:space:]]*=[[:space:]]*([^[:space:]]+)$ ]]; then
     _PACMAN_SERVERS+=("${BASH_REMATCH[1]}")
     _PACMAN_LISTED=yes
-    printf -v entry '%-8s  %-8s  %s' official enabled "${BASH_REMATCH[1]}"
-    _PACMAN_STATUS+=("$entry")
-  elif [[ $line =~ ^CacheServer[[:space:]]*= ]]; then
+    entry_add "$_PACMAN_LIST" official enabled mirrorlist "${BASH_REMATCH[1]}" '' "${BASH_REMATCH[1]}"
+  elif [[ $line =~ ^CacheServer[[:space:]]*=[[:space:]]*(.*)$ ]]; then
     _PACMAN_CACHE+=("$line")
-    printf -v entry '%-8s  %-8s  %s' kept enabled "$line"
-    _PACMAN_STATUS+=("$entry")
+    entry_add "$_PACMAN_LIST" kept enabled cache "${BASH_REMATCH[1]}" '' "${BASH_REMATCH[1]}"
   elif [[ $line =~ ^#[#[:space:]]*Server[[:space:]]*= ]]; then
     _PACMAN_LISTED=yes
   fi
@@ -76,6 +72,9 @@ pacman_read_conf() {
 backend_pacman_read_state() {
   local file line
 
+  # What the report counts are the servers of one list.
+  _MC_ENTRY_NOUN=servers
+
   # The package manager of another root cannot be asked.
   [[ $_MC_ROOT != / || $_MC_ARCH == "$_PACMAN_ARCH" ]] ||
     die "$_MC_EXIT_UNSUPPORTED" "Unsupported architecture: $_MC_ARCH (Arch Linux is $_PACMAN_ARCH only)"
@@ -100,17 +99,26 @@ backend_pacman_has_official() {
   [[ $_PACMAN_LISTED == yes ]]
 }
 
-backend_pacman_status() {
-  ((${#_PACMAN_STATUS[@]} > 0)) || return 0
-  printf '%s\n' "$_PACMAN_LIST"
-  printf '  %s\n' "${_PACMAN_STATUS[@]}"
-}
-
 # Prints the sources in use, one "KIND URL NAME" line for each server.
 backend_pacman_current() {
   local server
   for server in ${_PACMAN_SERVERS[@]+"${_PACMAN_SERVERS[@]}"}; do
     printf 'direct %s mirrorlist\n' "$server"
+  done
+}
+
+# Prints what the planned list leaves the system with, like
+# backend_pacman_current.
+backend_pacman_planned() {
+  local tree
+
+  if ((${#_PACMAN_NEW[@]} == 0)); then
+    backend_pacman_current
+    return
+  fi
+
+  for tree in "${_PACMAN_NEW[@]}"; do
+    printf 'direct %s mirrorlist\n' "$tree"
   done
 }
 

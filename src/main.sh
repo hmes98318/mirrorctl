@@ -3,8 +3,9 @@
 # compound command that ends here, so that a truncated download does nothing.
 
 main() {
-  # The interface still needs to know which characters the terminal shows.
-  _MC_USER_LOCALE=${LC_ALL:-${LC_CTYPE:-${LANG:-}}}
+  # Which characters the terminal shows is told by the locale of the user, read
+  # before it is replaced.
+  glyph_init "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}"
 
   # Package manager output is parsed, so it must be in the C locale.
   export LC_ALL=C

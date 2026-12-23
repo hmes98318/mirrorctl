@@ -19,7 +19,7 @@ import {
   mirrorctl,
   snapshot,
 } from "../support/mirrorctl.ts";
-import { KEYS, runOnTerminal } from "../support/terminal.ts";
+import { KEYS, MAIN_MENU, REVIEW, runOnTerminal } from "../support/terminal.ts";
 
 const releases = await runsFor("alpine");
 
@@ -142,13 +142,13 @@ void describe("apk menu", { concurrency: concurrency() }, () => {
             container,
             "TZ=Asia/Hong_Kong bash /mirrorctl/mirrorctl.sh",
             [
-              { see: /What do you want to do\?/, type: "1" },
+              { see: MAIN_MENU, type: "1" },
               {
-                see: new RegExp(`Choose a mirror[\\s\\S]*id ${HONG_KONG}`),
+                see: new RegExp(`› Choose a mirror[\\s\\S]*id ${HONG_KONG}`),
                 type: KEYS.enter,
               },
-              { see: /Review the changes/, type: KEYS.enter },
-              { see: /Done[\s\S]*Enter quit/, type: KEYS.enter },
+              { see: REVIEW, type: KEYS.enter },
+              { see: /✓ Switched to[\s\S]*Enter quit/, type: KEYS.enter },
             ],
           );
 
@@ -178,7 +178,7 @@ void describe("apk mirror speed", { concurrency: concurrency() }, () => {
           assertExit(result, 0);
           assert.match(
             result.stdout,
-            /^[a-z0-9-]+ +([A-Z]{2}|--) +\d+(\.\d)? [KM]B\/s +\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC +(current|behind)$/m,
+            /^[a-z0-9-]+ +([A-Z]{2}|--) +\d+(\.\d)? [KM]B\/s +\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC +(✓ current|! behind \d+d|✗ behind \d+d)$/m,
           );
         }),
     );

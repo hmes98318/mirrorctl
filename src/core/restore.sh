@@ -102,6 +102,7 @@ flow_restore() {
     return 0
   fi
 
+  _MC_REVIEW_TITLE="Restore the backup ${chosen##*/}."
   flow_review || return 0
   backup_copy ||
     die "$_MC_EXIT_PRECHECK" "Cannot save the current files; the system was not changed"

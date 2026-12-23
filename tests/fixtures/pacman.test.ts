@@ -34,11 +34,12 @@ void describe("pacman mirror list", { concurrency: concurrency() }, () => {
             result.stdout,
             `System: Arch Linux, x86_64
 Package manager: pacman
+Servers: 2 official, 1 kept
 
 /etc/pacman.d/mirrorlist
-  official  enabled   http://mirror.corp.example/archlinux/$repo/os/$arch
-  kept      enabled   CacheServer = http://cache.corp.example:9129/repo/archlinux/$repo/os/$arch
-  official  enabled   https://geo.mirror.pkgbuild.com/$repo/os/$arch
+  ● mirrorlist  Not in the mirror list  http://mirror.corp.example/archlinux/$repo/os/$arch
+  - cache       kept                    http://cache.corp.example:9129/repo/archlinux/$repo/os/$arch
+  ● mirrorlist  Official source         https://geo.mirror.pkgbuild.com/$repo/os/$arch
 `,
           );
         }),

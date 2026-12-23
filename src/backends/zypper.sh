@@ -43,8 +43,6 @@ _ZYPP_LOOKALIKES=()
 # Addresses in use, as "ALIAS ADDRESS": those of the enabled repositories that
 # are official or look so.
 _ZYPP_CURRENT=()
-_ZYPP_LIST_FILE=()
-_ZYPP_LIST_LINE=()
 
 # --- reading -----------------------------------------------------------------
 
@@ -116,7 +114,7 @@ zypp_official() {
 
 # zypp_read_section INDEX: records one parsed section.
 zypp_read_section() {
-  local i=$1 id address line state=enabled label=kept used=no
+  local i=$1 id address state=enabled label=kept used=no
 
   id=${_REPO_ID[i]}
   repo_entries "$i"
@@ -144,9 +142,7 @@ zypp_read_section() {
   fi
 
   [[ $used == no || $state == disabled ]] || _ZYPP_CURRENT+=("$id $address")
-  _ZYPP_LIST_FILE+=("${_REPO_FILE[i]}")
-  printf -v line '%-8s  %-8s  %s  %s' "$label" "$state" "$id" "$address"
-  _ZYPP_LIST_LINE+=("$line")
+  entry_add "${_REPO_FILE[i]}" "$label" "$state" "$id" "$address" '' "$(repo_expand "$address")"
 }
 
 backend_zypper_read_state() {
@@ -175,20 +171,6 @@ backend_zypper_has_official() {
   ((${#_ZYPP_SECTIONS[@]} > 0))
 }
 
-# Prints the repositories below the name of their file.
-backend_zypper_status() {
-  local i file=''
-
-  for ((i = 0; i < ${#_ZYPP_LIST_FILE[@]}; i++)); do
-    if [[ ${_ZYPP_LIST_FILE[i]} != "$file" ]]; then
-      file=${_ZYPP_LIST_FILE[i]}
-      printf '%s\n' "$file"
-    fi
-
-    printf '  %s\n' "${_ZYPP_LIST_LINE[i]}"
-  done
-}
-
 # Prints the sources in use, one "KIND URL NAME" line for each enabled official
 # repository. A copy goes by the name of the repository that it stands in for.
 backend_zypper_current() {
@@ -196,6 +178,18 @@ backend_zypper_current() {
   for entry in ${_ZYPP_CURRENT[@]+"${_ZYPP_CURRENT[@]}"}; do
     read -r id address <<<"$entry"
     printf 'direct %s %s\n' "$(repo_expand "$address")" "${id#"$_ZYPP_MARK"}"
+  done
+}
+
+# Prints what the chosen addresses leave the repositories with, like
+# backend_zypper_current.
+backend_zypper_planned() {
+  local i
+
+  for i in ${_ZYPP_SECTIONS[@]+"${_ZYPP_SECTIONS[@]}"}; do
+    [[ ${_ZYPP_DO[i]-} != drop && -n ${_ZYPP_ADDRESS[i]-} ]] || continue
+    ((${_ZYPP_ENABLED[i]:-0} == 1)) || continue
+    printf 'direct %s %s\n' "$(repo_expand "${_ZYPP_ADDRESS[i]}")" "$(zypp_name "$i")"
   done
 }
 

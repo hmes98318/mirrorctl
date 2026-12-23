@@ -237,7 +237,7 @@ void describe("zypper failures", { concurrency: concurrency() }, () => {
 
             assert.match(
               status.stdout,
-              /official +enabled +\S*debug\S* +http:\/\/(download|cdn)\.opensuse\.org\//,
+              /● \S*debug\S* +Official source +http:\/\/(download|cdn)\.opensuse\.org\//,
             );
           }),
         ),

@@ -134,6 +134,49 @@ Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
   }
 });
 
+void describe("apt change summary", { concurrency: concurrency() }, () => {
+  for (const run of debian13) {
+    void test(
+      `${run.label}: apply ends with where each repository comes from now`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          repository(() => new Date()),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+              await container.mustSh(WRITE_PLAIN_SCRIPT);
+
+              const applied = await container.sh(
+                proxied(mirror.url, `${TO_FIXED} --security official`),
+              );
+
+              assertExit(applied, 0);
+              const summary = applied.stdout.slice(
+                applied.stdout.indexOf("Done:"),
+              );
+
+              assert.match(
+                summary,
+                new RegExp(
+                  `^ +trixie, trixie-updates +${literal(hostOf(FIXED))}$`,
+                  "m",
+                ),
+              );
+              assert.match(
+                summary,
+                /^ +trixie-security +deb\.debian\.org +unchanged \(official\)$/m,
+              );
+              assert.match(
+                summary,
+                /^Backup: \/var\/backups\/mirrorctl\/0001-\S+ \(undo with: mirrorctl\.sh restore\)$/m,
+              );
+            }),
+        ),
+    );
+  }
+});
+
 void describe("apt failures", { concurrency: concurrency() }, () => {
   const brokenSources = [
     {

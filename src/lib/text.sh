@@ -13,6 +13,91 @@ text_trim() {
   _TEXT_TRIMMED=${value%"${value##*[![:space:]]}"}
 }
 
+# What text_columns counted last, and the text that text_cut made last.
+_TEXT_COLUMNS=0
+_TEXT_CUT=''
+
+# text_columns TEXT: sets _TEXT_COLUMNS to the columns that TEXT takes on a
+# terminal, one for each character. Bash counts bytes in the C locale, and the
+# continuation bytes of UTF-8 take no column. Characters that a terminal draws
+# two columns wide count as one; mirrorctl writes none of them itself.
+text_columns() {
+  local leading=${1//[$'\x80'-$'\xbf']/}
+  _TEXT_COLUMNS=${#leading}
+}
+
+# text_cut TEXT WIDTH: sets _TEXT_CUT to the leading characters of TEXT that take
+# at most WIDTH columns, without splitting a character.
+text_cut() {
+  local width=$(($2 > 0 ? $2 : 0)) i byte taken=0
+
+  text_columns "$1"
+
+  if ((_TEXT_COLUMNS <= width)); then
+    _TEXT_CUT=$1
+    return
+  fi
+
+  # Each byte of plain ASCII is a column.
+  if ((_TEXT_COLUMNS == ${#1})); then
+    _TEXT_CUT=${1:0:width}
+    return
+  fi
+
+  _TEXT_CUT=''
+  for ((i = 0; i < ${#1}; i++)); do
+    byte=${1:i:1}
+
+    if [[ $byte != [$'\x80'-$'\xbf'] ]]; then
+      ((taken < width)) || break
+      taken=$((taken + 1))
+    fi
+
+    _TEXT_CUT+=$byte
+  done
+}
+
+# What text_shorten or text_fit_list made last.
+_TEXT_FITTED=''
+
+# text_shorten TEXT WIDTH: sets _TEXT_FITTED to TEXT, ended with dots when it is
+# longer than WIDTH characters.
+text_shorten() {
+  _TEXT_FITTED=$1
+  ((${#1} <= $2)) || _TEXT_FITTED=${1:0:$2>3?$2-3:0}...
+}
+
+# text_fit_list NAMES WIDTH: sets _TEXT_FITTED to as many of the leading names of
+# the comma-separated NAMES as fit in WIDTH characters, followed by the number of
+# the others.
+text_fit_list() {
+  local all=$1 width=$2 candidate suffix k
+  local -a parts=()
+
+  _TEXT_FITTED=$all
+  ((${#all} > width)) || return 0
+
+  IFS=',' read -r -a parts <<<"$all"
+  _TEXT_FITTED=''
+
+  for ((k = 0; k < ${#parts[@]}; k++)); do
+    candidate=${_TEXT_FITTED:+$_TEXT_FITTED, }${parts[k]# }
+    suffix=" +$((${#parts[@]} - k - 1))"
+    ((${#candidate} + ${#suffix} <= width)) || break
+    _TEXT_FITTED=$candidate
+  done
+
+  if ((k == 0)); then
+    # Not even the first name fits.
+    suffix=''
+    ((${#parts[@]} == 1)) || suffix=" +$((${#parts[@]} - 1))"
+    text_shorten "${parts[0]}" $((width - ${#suffix}))
+    _TEXT_FITTED+=$suffix
+  else
+    _TEXT_FITTED+=" +$((${#parts[@]} - k))"
+  fi
+}
+
 # text_contains_word LIST WORD: succeeds when the space-separated LIST has WORD.
 text_contains_word() {
   [[ " $1 " == *" $2 "* ]]

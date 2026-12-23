@@ -137,18 +137,20 @@ deb cdrom:[Debian GNU/Linux 12.0.0 _Bookworm_ - Official amd64 DVD Binary-1]/ bo
             result.stdout,
             `System: Debian GNU/Linux 12 (bookworm), amd64
 Package manager: apt
+Repositories: 6 official, 3 kept
 
 /etc/apt/sources.list
-  official  deb http://deb.debian.org/debian/ bookworm main non-free-firmware
-  official  deb-src http://deb.debian.org/debian/ bookworm main non-free-firmware
-  official  deb http://security.debian.org/debian-security bookworm-security main non-free-firmware
-  official  deb-src http://security.debian.org/debian-security bookworm-security main non-free-firmware
-  official  deb http://deb.debian.org/debian/ bookworm-updates main non-free-firmware
-  official  deb-src http://deb.debian.org/debian/ bookworm-updates main non-free-firmware
-  kept      deb https://repo.example.com/mariadb/debian bookworm main
-  kept      deb cdrom:[Debian GNU/Linux 12.0.0 _Bookworm_ - Official amd64 DVD Binary-1]/ bookworm main
+  ● bookworm                    Official source  http://deb.debian.org/debian/  main non-free-firmware
+  ● bookworm (source)           Official source  http://deb.debian.org/debian/  main non-free-firmware
+  ● bookworm-security           Official source  http://security.debian.org/debian-security  main non-free-firmware
+  ● bookworm-security (source)  Official source  http://security.debian.org/debian-security  main non-free-firmware
+  ● bookworm-updates            Official source  http://deb.debian.org/debian/  main non-free-firmware
+  ● bookworm-updates (source)   Official source  http://deb.debian.org/debian/  main non-free-firmware
+  - bookworm                    kept             https://repo.example.com/mariadb/debian  main
+  - bookworm                    kept             cdrom:[Debian GNU/Linux 12.0.0 _Bookworm_ - Official amd64 DVD Binary-1]/  main
+
 /etc/apt/sources.list.d/docker.sources
-  kept      deb https://download.docker.com/linux/debian bookworm stable
+  - bookworm                    kept             https://download.docker.com/linux/debian  stable
 `,
           );
         }),

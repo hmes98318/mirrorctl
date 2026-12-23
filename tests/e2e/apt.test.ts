@@ -24,7 +24,14 @@ import {
   plainMirrorctl,
   snapshot,
 } from "../support/mirrorctl.ts";
-import { KEYS, lastFrame, runOnTerminal } from "../support/terminal.ts";
+import {
+  KEYS,
+  lastFrame,
+  MAIN_MENU,
+  MIRROR_LIST,
+  REVIEW,
+  runOnTerminal,
+} from "../support/terminal.ts";
 
 // Releases whose archives mirrors still carry in the usual place.
 const releases = [
@@ -267,7 +274,7 @@ void describe("mirror speed", { concurrency: concurrency() }, () => {
             assertExit(result, 0);
             assert.match(
               result.stdout,
-              /^[a-z0-9-]+ +([A-Z]{2}|--) +[\d.]+ [KM]B\/s +\d{4}-\d\d-\d\d \d\d:\d\d UTC +(current|behind)$/m,
+              /^[a-z0-9-]+ +([A-Z]{2}|--) +[\d.]+ [KM]B\/s +\d{4}-\d\d-\d\d \d\d:\d\d UTC +(✓ current|! behind \d+d|✗ behind \d+d)$/m,
             );
           }),
       );
@@ -371,27 +378,27 @@ void describe("apt on a terminal", { concurrency: concurrency() }, () => {
             container,
             "TZ=Asia/Hong_Kong bash /mirrorctl/mirrorctl.sh",
             [
-              { see: /What do you want to do\?/, type: "1" },
-              { see: /Choose a mirror[\s\S]*, answered in/, type: KEYS.enter },
-              { see: /Review the changes/, type: KEYS.enter },
-              { see: /Done[\s\S]*Enter quit/, type: KEYS.enter },
+              { see: MAIN_MENU, type: "1" },
+              {
+                see: /› Choose a mirror[\s\S]*, answered in/,
+                type: KEYS.enter,
+              },
+              { see: REVIEW, type: KEYS.enter },
+              { see: /✓ Switched to[\s\S]*Enter quit/, type: KEYS.enter },
             ],
           );
 
           assert.equal(session.code, 0, session.screen);
           // Below the list, the interface names the mirror under the cursor.
           // Which one answers first depends on the network.
-          const chosen = /(https:\/\/\S+) +id ([a-z0-9-]+), answered/.exec(
-            lastFrame(session, /Choose a mirror/),
+          const chosen = /(https:\/\/\S+) +id [a-z0-9-]+, answered/.exec(
+            lastFrame(session, MIRROR_LIST),
           );
 
           assert.ok(chosen, session.screen);
-          const [, url = "", id = ""] = chosen;
+          const [, url = ""] = chosen;
 
-          assert.match(
-            session.screen,
-            new RegExp(`Done: applied the configuration for ${id}\\b`),
-          );
+          assert.match(session.screen, /Switched to \S/);
           assert.ok(
             (await activeSources(container)).includes(`${url}/debian`),
             `the sources do not name ${url}`,

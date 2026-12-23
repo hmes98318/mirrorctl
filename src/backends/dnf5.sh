@@ -139,7 +139,7 @@ dnf5_classify() {
 
 # dnf5_read_repository INDEX: records one repository for the status report.
 dnf5_read_repository() {
-  local i=$1 id file line state=enabled label=kept enabled=yes sources
+  local i=$1 id file state=enabled label=kept enabled=yes sources
 
   id=${_REPO_ID[i]}
   file=${_REPO_FILE[i]}
@@ -153,9 +153,7 @@ dnf5_read_repository() {
     _DNF5_OFFICIAL[i]=yes
   fi
 
-  _DNF_LIST_FILE+=("$file")
-  printf -v line '%-8s  %-8s  %s  %s' "$label" "$state" "$id" "${sources//$'\n'/ }"
-  _DNF_LIST_LINE+=("$line")
+  dnf_entry "$file" "$label" "$state" "$id" "$sources"
 }
 
 backend_dnf5_read_state() {
@@ -193,15 +191,24 @@ backend_dnf5_has_official() {
   backend_dnf_has_official
 }
 
-backend_dnf5_status() {
-  backend_dnf_status
-}
-
 backend_dnf5_current() {
   local i
   for i in ${_DNF_CURRENT[@]+"${_DNF_CURRENT[@]}"}; do
     dnf5_load "$i" effective
     dnf_current_section "${_REPO_ID[i]}"
+  done
+}
+
+# Prints what the chosen sources leave the official repositories with, which are
+# the settings of their definitions and the overriding ones.
+backend_dnf5_planned() {
+  local k
+
+  for ((k = 0; k < ${#_DNF_E_SECTION[@]}; k++)); do
+    ((_DNF_E_ENABLED[k] == 1)) || continue
+    dnf5_load "${_DNF_E_SECTION[k]}" base
+    dnf_sources
+    dnf_planned_address "${_DNF_E_ID[k]}" "$_DNF_SOURCES"$'\n'"${_DNF_E_SOURCE[k]}"
   done
 }
 

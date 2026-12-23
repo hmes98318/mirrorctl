@@ -25,6 +25,13 @@ _MC_SURVEY_GROUPS=()
 _MC_SURVEY_NARROWED=no
 # "yes" when the speed test measures only some of the chosen mirrors.
 _MC_SURVEY_LIMITED=no
+# The file that the speed test writes its results to for the interface, which
+# lists them itself; empty on the command line.
+_MC_SURVEY_RESULTS=''
+# What survey_status says about a mirror, and how good that is: "good", "fair",
+# "bad", or "unknown".
+_MC_SURVEY_STATUS=''
+_MC_SURVEY_GRADE=''
 # How far the mirror that survey_tier looked at last is.
 _MC_SURVEY_TIER=0
 # What orders the mirror that survey_time looked at last by its latency.
@@ -490,36 +497,97 @@ survey_report_progress() {
     log_info "Measured $1 of ${#_MC_SURVEY_IDS[@]} mirrors"
 }
 
-# survey_table REFERENCE FILE...: prints the result lines of survey_measure in
-# FILE, the fastest first, with how far each mirror is behind REFERENCE.
-survey_table() {
-  local reference=$1 speed id updated problem shown status days
+# survey_status UPDATED PROBLEM REFERENCE: sets _MC_SURVEY_STATUS to what the
+# speed test says about a mirror, and _MC_SURVEY_GRADE. A mirror that could not
+# be measured says why instead of its age.
+survey_status() {
+  local days
+
+  _MC_SURVEY_GRADE=bad
+
+  if [[ $2 != - ]]; then
+    _MC_SURVEY_STATUS="$_MC_G_FAIL $2"
+  elif [[ $1 == - ]] || ! days=$(fresh_days "$1" "$3"); then
+    _MC_SURVEY_STATUS=unknown
+    _MC_SURVEY_GRADE=unknown
+  elif ((days == 0)); then
+    _MC_SURVEY_STATUS="$_MC_G_OK current"
+    _MC_SURVEY_GRADE=good
+  elif ((days <= _MC_FRESH_LIMIT)); then
+    _MC_SURVEY_STATUS="! behind ${days}d"
+    _MC_SURVEY_GRADE=fair
+  else
+    _MC_SURVEY_STATUS="$_MC_G_FAIL behind ${days}d"
+  fi
+}
+
+# survey_rows REFERENCE FILE...: prints a line for each result of survey_measure
+# in FILE, the fastest first: "SPEED MIRROR UPDATED GRADE STATUS".
+survey_rows() {
+  local reference=$1 speed id updated problem
   shift
 
-  printf '%s%-16s %-3s %-11s %-21s %s%s\n' "$_MC_C_BOLD" MIRROR CC SPEED UPDATED STATUS "$_MC_C_OFF"
-
   while read -r speed id updated problem; do
-    shown=-
-    ((speed == 0)) || shown=$(survey_speed "$speed")
-    status=$problem
-
-    if [[ $problem != - ]]; then
-      : # A mirror that could not be measured says why instead of its age.
-    elif [[ $updated == - ]]; then
-      status=unknown
-    elif days=$(fresh_days "$updated" "$reference"); then
-      status=current
-      ((days == 0)) || status="behind ${days}d"
-      ((days <= _MC_FRESH_LIMIT)) || status=$_MC_C_RED$status$_MC_C_OFF
-    fi
-
-    [[ $updated == - ]] || updated=$(date -u -d "@$updated" '+%Y-%m-%d %H:%M UTC')
-    printf '%-16s %-3s %-11s %-21s %s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" "$shown" "$updated" "$status"
+    survey_status "$updated" "$problem" "$reference"
+    printf '%s %s %s %s %s\n' "$speed" "$id" "$updated" "$_MC_SURVEY_GRADE" "$_MC_SURVEY_STATUS"
   done < <(cat "$@" | sort -rn)
 }
 
+# survey_table REFERENCE FILE...: prints the results as a table, with how far
+# each mirror is behind REFERENCE.
+survey_table() {
+  local speed id updated grade status shown color
+
+  printf '%s%-16s %-3s %-11s %-21s %s%s\n' "$_MC_C_BOLD" MIRROR CC SPEED UPDATED STATUS "$_MC_C_OFF"
+
+  while read -r speed id updated grade status; do
+    shown=-
+    ((speed == 0)) || shown=$(survey_speed "$speed")
+    [[ $updated == - ]] || updated=$(date -u -d "@$updated" '+%Y-%m-%d %H:%M UTC')
+
+    case $grade in
+      good) color=$_MC_C_GREEN ;;
+      fair) color=$_MC_C_YELLOW ;;
+      bad) color=$_MC_C_RED ;;
+      *) color=$_MC_C_DIM ;;
+    esac
+
+    printf '%-16s %-3s %-11s %-21s %s%s%s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" \
+      "$shown" "$updated" "$color" "$status" "$_MC_C_OFF"
+  done < <(survey_rows "$@")
+}
+
+# survey_save TOTAL REFERENCE FILE...: writes the results to _MC_SURVEY_RESULTS:
+# a line that says which of TOTAL mirrors they are, and those of survey_rows. An
+# empty REFERENCE stands for the newest mirror.
+survey_save() {
+  local total=$1 reference=$2 kind=mirrors note file updated newest=0
+  shift 2
+
+  [[ $_MC_SURVEY_NARROWED != yes ]] || kind='nearby mirrors'
+  ((total != 1)) || kind=${kind%s}
+  note="${#_MC_SURVEY_IDS[@]} $kind"
+  [[ $_MC_SURVEY_LIMITED != yes ]] ||
+    note="${#_MC_SURVEY_IDS[@]} fastest-answering of $total $kind"
+
+  if [[ -z $reference ]]; then
+    for file; do
+      read -r _ _ updated _ <"$file" || continue
+      [[ $updated == - ]] || ((updated <= newest)) || newest=$updated
+    done
+
+    note+=', compared with the newest one'
+    ((newest == 0)) || reference=$newest
+  fi
+
+  {
+    printf '%s\n' "$note"
+    survey_rows "$reference" "$@"
+  } >"$_MC_SURVEY_RESULTS"
+}
+
 flow_test() {
-  local id release freshness reference number=0 updated
+  local id release freshness reference number=0 total updated
   local -a files=()
 
   preflight test
@@ -536,6 +604,7 @@ flow_test() {
 
   log_info "$(location_describe)"
   flow_traps
+  total=${#_MC_SURVEY_IDS[@]}
   _MC_SURVEY_LIMITED=no
   [[ $_MC_OPT_ALL == yes ]] || survey_fastest
 
@@ -558,6 +627,11 @@ flow_test() {
   wait
   ((number % _MC_SURVEY_PARALLEL == 0)) || survey_report_progress "$number"
 
+  if [[ -n $_MC_SURVEY_RESULTS ]]; then
+    survey_save "$total" "$reference" "${files[@]}"
+    return 0
+  fi
+
   if [[ -z $reference ]]; then
     while read -r _ _ updated _; do
       [[ $updated == - ]] || ((updated <= ${reference:-0})) || reference=$updated
@@ -567,7 +641,6 @@ flow_test() {
   survey_table "$reference" "${files[@]}"
 
   if [[ $_MC_SURVEY_LIMITED == yes ]]; then
-    # The interface shows this too, and it takes no options.
     log_info "Only the $_MC_SURVEY_MEASURED mirrors that answered fastest were measured; the test command with --all measures every mirror."
   else
     survey_note_narrowed

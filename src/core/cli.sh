@@ -36,21 +36,33 @@ Commands:
 
 The menu, apply, restore, and backups need root.
 
-Options:
+Options of list and test:
+  --country <code>        Your country, such as TW (default: from the time zone);
+                          apply --mirror auto takes it too
+  --all                   List the mirrors of every country; test measures all
+
+Options of apply:
   --mirror <id|auto|official|url>
-                          Target of apply: a mirror of the list, the nearby
-                          mirror that downloads fastest and works, the official
-                          sources, or the repository tree of another mirror
+                          Target: a mirror of the list, the nearby mirror that
+                          downloads fastest and works, the official sources, or
+                          the repository tree of another mirror
   --security <official|url>
                           Source of security updates (Debian and Ubuntu)
-  --country <code>        Your country, such as TW (default: from the time zone)
-  --all                   List the mirrors of every country; test measures all
   --replace-url <url>     Also switch entries at or below this URL (repeatable)
-  --reset                 Rebuild the default official sources (apply)
+  --reset                 Rebuild the default official sources
+
+Options of apply and restore:
   --dry-run               Show the changes without writing anything
   -y, --yes               Apply without asking, naming the changed files only
+
+Other options:
   -h, --help              Show this help
   -V, --version           Show the version
+
+Examples:
+  sudo bash mirrorctl.sh apply --mirror auto
+  bash mirrorctl.sh test --country TW
+  sudo bash mirrorctl.sh restore
 USAGE
 }
 

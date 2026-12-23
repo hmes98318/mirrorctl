@@ -30,10 +30,8 @@ _APK_COMPONENTS=()
 _APK_URL=()
 # The lines in the order the files are to have them.
 _APK_ORDER=()
-# Files in reading order, and the lines of the status report.
+# Files in reading order.
 _APK_FILES=()
-_APK_LIST_FILE=()
-_APK_LIST_LINE=()
 
 # --- reading -----------------------------------------------------------------
 
@@ -123,14 +121,14 @@ apk_read_line() {
 
   _APK_ORDER+=(${#_APK_FILE[@]})
   apk_add "$1" "$2" "$kind" "$state" "$type" "$tag" "$tree" "$below" "${names:+ $names}"
-  text_trim "$rest"
-  apk_list "$1" "$kind" "$state" "$_TEXT_TRIMMED"
+  apk_list "$1" "$kind" "$state" "$type" "$tag" "$url" "$names" "$below"
 }
 
-# apk_list FILE KIND STATE TEXT: adds a line that names a repository to the
-# status report.
+# apk_list FILE KIND STATE TYPE TAG URL NAMES BELOW: records a line that names a
+# repository for the status report. BELOW is the path of a repository below its
+# tree when the line is laid out like an official one.
 apk_list() {
-  local label=kept state=enabled line
+  local label=kept state=enabled url=$6 name=$8 path
 
   [[ $2 != official ]] || label=official
   if [[ -n $3 ]]; then
@@ -139,10 +137,20 @@ apk_list() {
     state=disabled
   fi
 
-  [[ -n $4 ]] || return 0
-  _APK_LIST_FILE+=("$1")
-  printf -v line '%-8s  %-8s  %s' "$label" "$state" "$4"
-  _APK_LIST_LINE+=("$line")
+  [[ -n $url ]] || return 0
+  if [[ -z $name ]]; then
+    # The last two parts of another address say most about what it holds.
+    path=${url#*://}
+    path=${path%/}
+    name=${path##*/}
+    if [[ $path == */* ]]; then
+      path=${path%/*}
+      name=${path##*/}/$name
+    fi
+  fi
+
+  text_trim "$4$5"
+  entry_add "$1" "$label" "$state" "$name${7:+ $7}" "$url" "$_TEXT_TRIMMED" "$url"
 }
 
 backend_apk_read_state() {
@@ -178,20 +186,6 @@ backend_apk_has_official() {
   return 1
 }
 
-# Prints the repositories below the name of their file.
-backend_apk_status() {
-  local i file=''
-
-  for ((i = 0; i < ${#_APK_LIST_FILE[@]}; i++)); do
-    if [[ ${_APK_LIST_FILE[i]} != "$file" ]]; then
-      file=${_APK_LIST_FILE[i]}
-      printf '%s\n' "$file"
-    fi
-
-    printf '  %s\n' "${_APK_LIST_LINE[i]}"
-  done
-}
-
 # Prints the sources in use, one "KIND URL NAME" line for each address of an
 # enabled official repository.
 backend_apk_current() {
@@ -200,6 +194,17 @@ backend_apk_current() {
     [[ ${_APK_KIND[i]} != other && -z ${_APK_STATE[i]} ]] || continue
     printf 'direct %s/%s %s%s\n' "${_APK_TREE[i]}" "${_APK_PATH[i]}" \
       "${_APK_PATH[i]}" "${_APK_COMPONENTS[i]}"
+  done
+}
+
+# Prints what the chosen tree leaves the official repositories with, like
+# backend_apk_current.
+backend_apk_planned() {
+  local i
+
+  for i in ${_APK_ORDER[@]+"${_APK_ORDER[@]}"}; do
+    [[ ${_APK_KIND[i]} == official && -z ${_APK_STATE[i]} ]] || continue
+    printf 'direct %s %s%s\n' "${_APK_URL[i]}" "${_APK_PATH[i]}" "${_APK_COMPONENTS[i]}"
   done
 }
 

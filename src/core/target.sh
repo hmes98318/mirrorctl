@@ -46,6 +46,21 @@ target_init() {
   esac
 }
 
+# Prints what the chosen source is called for people.
+target_title() {
+  local country
+
+  case $_MC_TARGET_KIND in
+    official) printf 'the official sources' ;;
+    url) url_redact "$_MC_TARGET_URL" ;;
+    mirror)
+      country=${_MC_MIRROR_COUNTRY[$_MC_TARGET_ID]}
+      [[ $country != "$_MC_WORLDWIDE" ]] || country=worldwide
+      printf '%s, %s' "${_MC_MIRROR_NAME[$_MC_TARGET_ID]}" "$country"
+      ;;
+  esac
+}
+
 # Ends the run when an option was given that means something to apt only.
 target_refuse_apt_options() {
   [[ -z $_MC_OPT_SECURITY ]] || cli_reject "--security applies only to Debian and Ubuntu"

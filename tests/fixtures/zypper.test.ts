@@ -65,18 +65,18 @@ void describe("zypper repository files", { concurrency: concurrency() }, () => {
           assert.match(result.stdout, /^Package manager: zypper$/m);
           const lines = result.stdout.split("\n");
 
-          // The lines that the report must have, which are left once found.
+          assert.ok(lines.includes(`${REPOS}/repo-oss.repo`), result.stdout);
+          // The rows that the report must have, which are left once found.
           assert.deepEqual(
             [
-              `${REPOS}/repo-oss.repo`,
-              "  official  enabled   repo-oss  http://download.opensuse.org/tumbleweed/repo/oss/",
-              "  official  disabled  repo-non-oss  http://download.opensuse.org/tumbleweed/repo/non-oss/",
-              "  official  enabled   repo-update  https://mirrors.ustc.edu.cn/opensuse/update/tumbleweed/",
-              "  official  enabled   repo-debug  http://download.opensuse.org/debug/tumbleweed/repo/oss/",
-              "  kept      enabled   repo-openh264  http://codecs.opensuse.org/openh264/openSUSE_Tumbleweed",
-              "  kept      enabled   home_someone  https://download.opensuse.org/repositories/home:/someone/openSUSE_Tumbleweed/",
-              "  kept      enabled   corporate  https://repo.example.com/opensuse/tumbleweed/repo/oss/",
-            ].filter((line) => !lines.includes(line)),
+              /^ {2}● repo-oss +Official source +http:\/\/download\.opensuse\.org\/tumbleweed\/repo\/oss\/$/,
+              /^ {2}○ repo-non-oss +disabled +http:\/\/download\.opensuse\.org\/tumbleweed\/repo\/non-oss\/$/,
+              /^ {2}● repo-update +USTC, CN +https:\/\/mirrors\.ustc\.edu\.cn\/opensuse\/update\/tumbleweed\/$/,
+              /^ {2}● repo-debug +Official source +http:\/\/download\.opensuse\.org\/debug\/tumbleweed\/repo\/oss\/$/,
+              /^ {2}- repo-openh264 +kept +http:\/\/codecs\.opensuse\.org\/openh264\/openSUSE_Tumbleweed$/,
+              /^ {2}- home_someone +kept +https:\/\/download\.opensuse\.org\/repositories\/home:\/someone\/openSUSE_Tumbleweed\/$/,
+              /^ {2}- corporate +kept +https:\/\/repo\.example\.com\/opensuse\/tumbleweed\/repo\/oss\/$/,
+            ].filter((row) => !lines.some((line) => row.test(line))),
             [],
             result.stdout,
           );

@@ -34,8 +34,6 @@ _APT_LOOKALIKES=()
 # or have the layout of an official source.
 _APT_CURRENT=()
 # Active entries of all files in reading order, for the status report.
-_APT_LIST_FILE=()
-_APT_LIST_LINE=()
 # Kind of the source matched by the last apt_classify call.
 _APT_KIND=''
 
@@ -141,12 +139,18 @@ apt_add_entry() {
   _APT_E_OPTIONS+=("$8")
 }
 
-# apt_list FILE LABEL ENTRY: records an active entry for the status report.
+# apt_list FILE LABEL TYPE URI SUITE COMPONENTS: records an active entry for the
+# status report. A list of mirrors in a file is provided by who runs its first
+# address.
 apt_list() {
-  local line
-  _APT_LIST_FILE+=("$1")
-  printf -v line '%-8s  %s' "$2" "$3"
-  _APT_LIST_LINE+=("$line")
+  local name=$5 url=$4 addresses
+
+  [[ $3 != deb-src ]] || name+=' (source)'
+  if [[ $4 == mirror+file:* ]] && addresses=$(apt_mirror_list "$4"); then
+    url=${addresses%%$'\n'*}
+  fi
+
+  entry_add "$1" "$2" enabled "$name" "$4" "$6" "$url"
 }
 
 # apt_unsafe_option NAME: succeeds for options that weaken verification; official
@@ -234,7 +238,7 @@ apt_parse_paragraph() {
   for type in "${types[@]}"; do
     for uri in "${uris[@]}"; do
       for suite in "${suites[@]}"; do
-        apt_list "$path" "$label" "$type $uri $suite${field[components]+ ${field[components]}}"
+        apt_list "$path" "$label" "$type" "$uri" "$suite" "${field[components]-}"
         ((status == 1)) || _APT_CURRENT+=("$uri $suite")
       done
     done
@@ -305,6 +309,8 @@ apt_parse_sources() {
 # when LINE is not an entry.
 apt_split_line() {
   local rest=${1%%#*} option name
+  # The name of a disc holds spaces, inside brackets.
+  local disc='^[[:space:]]*(cdrom:\[[^]]*\][^[:space:]]*)(.*)$'
   local -a list=()
 
   _APT_L_SIGNED=''
@@ -320,7 +326,12 @@ apt_split_line() {
     rest=${rest#*']'}
   fi
 
-  read -r _APT_L_URI _APT_L_SUITE _APT_L_COMPS <<<"$rest"
+  if [[ $rest =~ $disc ]]; then
+    _APT_L_URI=${BASH_REMATCH[1]}
+    read -r _APT_L_SUITE _APT_L_COMPS <<<"${BASH_REMATCH[2]}"
+  else
+    read -r _APT_L_URI _APT_L_SUITE _APT_L_COMPS <<<"$rest"
+  fi
 
   for option in ${list[@]+"${list[@]}"}; do
     # An option may add to or remove from a default with "+=" and "-=".
@@ -350,14 +361,12 @@ apt_parse_line() {
   ((status == 1)) || _APT_CURRENT+=("$_APT_L_URI $_APT_L_SUITE")
 
   if ((status != 0)); then
-    text_trim "$2"
-    apt_list "$path" kept "$_TEXT_TRIMMED"
+    apt_list "$path" kept "$_APT_L_TYPE" "$_APT_L_URI" "$_APT_L_SUITE" "$_APT_L_COMPS"
     ((status != 2)) || _APT_LOOKALIKES+=("$_APT_L_URI $_APT_L_SUITE")
     return 1
   fi
 
-  text_trim "$2"
-  apt_list "$path" official "$_TEXT_TRIMMED"
+  apt_list "$path" official "$_APT_L_TYPE" "$_APT_L_URI" "$_APT_L_SUITE" "$_APT_L_COMPS"
   apt_add_entry "$path" "$_APT_L_TYPE" "$_APT_L_URI" "$_APT_L_SUITE" "$_APT_L_COMPS" \
     "$_APT_KIND" "$_APT_L_SIGNED" "$_APT_L_OPTIONS"
 }
@@ -469,20 +478,6 @@ backend_apt_has_official() {
   ((${#_APT_E_FILE[@]} > 0))
 }
 
-# Prints the active entries below the name of their file.
-backend_apt_status() {
-  local i file=''
-
-  for ((i = 0; i < ${#_APT_LIST_FILE[@]}; i++)); do
-    if [[ ${_APT_LIST_FILE[i]} != "$file" ]]; then
-      file=${_APT_LIST_FILE[i]}
-      printf '%s\n' "$file"
-    fi
-
-    printf '  %s\n' "${_APT_LIST_LINE[i]}"
-  done
-}
-
 # Prints the sources in use, one "KIND URL NAME" line for each address of an
 # enabled official repository. KIND is "direct", or "list" for the address of a
 # list of mirrors.
@@ -497,6 +492,22 @@ backend_apt_current() {
     while IFS= read -r url; do
       printf 'direct %s %s\n' "$url" "$suite"
     done <<<"$addresses"
+  done
+}
+
+# Prints what the chosen addresses leave the official repositories with, like
+# backend_apt_current.
+backend_apt_planned() {
+  local i url addresses
+
+  for ((i = 0; i < ${#_APT_E_FILE[@]}; i++)); do
+    url=${_APT_E_NEW_URI[i]}
+    if [[ $url == mirror+file:* ]]; then
+      addresses=$(apt_mirror_list "$url") || continue
+      url=${addresses%%$'\n'*}
+    fi
+
+    printf 'direct %s %s\n' "$url" "${_APT_E_SUITE[i]}"
   done
 }
 
