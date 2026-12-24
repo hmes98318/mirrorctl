@@ -7,10 +7,11 @@ import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
+import { FIXED_MIRROR } from "../support/mirror.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 import { plannedContent, plannedFiles } from "../support/output.ts";
 
-const hosts = await runsFor("fedora", ["fedora-42", "fedora-45"]);
+const hosts = await runsFor("fedora", ["fedora-45"]);
 
 const OVERRIDE = "/etc/dnf/repos.override.d/99-mirrorctl.repo";
 
@@ -201,13 +202,38 @@ gpgcheck=1
         withContainer(run, async (container) => {
           const result = await mirrorctl(
             container,
-            "apply --root /roots/fedora-45-conflict --mirror nchc --dry-run",
+            `apply --root /roots/fedora-45-conflict --mirror ${FIXED_MIRROR} --dry-run`,
           );
 
           assertExit(result, 4);
           assert.match(
             result.stderr,
             /\/etc\/dnf\/repos\.override\.d\/50-local\.repo.*\[updates\]/,
+          );
+        }),
+    );
+
+    void test(
+      `${run.label}: an override that would undo the one of mirrorctl stops the switch`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          // It sorts after 99-mirrorctl, so dnf5 would let it win.
+          await container.mustSh(
+            "cp -r /roots/fedora-45 /tmp/root && " +
+              "mkdir -p /tmp/root/etc/dnf/repos.override.d && " +
+              "printf '[updates]\\ngpgcheck=0\\n' >/tmp/root/etc/dnf/repos.override.d/zz-local.repo",
+          );
+
+          const result = await mirrorctl(
+            container,
+            `apply --root /tmp/root --mirror ${FIXED_MIRROR} --dry-run`,
+          );
+
+          assertExit(result, 4);
+          assert.match(
+            result.stderr,
+            /zz-local\.repo overrides gpgcheck of \[updates\] after \S*99-mirrorctl\.repo/,
           );
         }),
     );

@@ -135,10 +135,16 @@ void describe("dnf5 on a mirror", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: switching back to the official sources removes every override`,
+      `${run.label}: switching back removes every override, and restore keeps the original bytes`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
+          const directories = ["/etc/yum.repos.d", "/usr/share/dnf5/repos.d"];
+
+          await container.mustSh(
+            `mkdir -p ${directories.join(" ")} ${OVERRIDES}`,
+          );
+          const bytes = await snapshot(container, ...directories, OVERRIDES);
           const original = await enabledSources(container);
 
           assertExit(
@@ -160,35 +166,10 @@ void describe("dnf5 on a mirror", { concurrency: concurrency() }, () => {
           await container.mustSh(
             `dnf5 -y --disablerepo=${CISCO} install tree && tree --version`,
           );
-        }),
-    );
-
-    void test(
-      `${run.label}: restore leaves the configuration with its original bytes`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const directories = ["/etc/yum.repos.d", "/usr/share/dnf5/repos.d"];
-
-          await container.mustSh(
-            `mkdir -p ${directories.join(" ")} ${OVERRIDES}`,
-          );
-          const original = await snapshot(container, ...directories, OVERRIDES);
-
-          assertExit(
-            await mirrorctl(
-              container,
-              `apply --mirror ${mirrorFor(run)} --yes`,
-            ),
-            0,
-          );
-
-          const restored = await mirrorctl(container, "restore --yes");
-
-          assertExit(restored, 0);
+          assertExit(await mirrorctl(container, "restore 0001 --yes"), 0);
           assert.equal(
             await snapshot(container, ...directories, OVERRIDES),
-            original,
+            bytes,
           );
         }),
     );

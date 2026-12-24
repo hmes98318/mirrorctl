@@ -151,6 +151,43 @@ void describe("the transaction", { concurrency: concurrency() }, () => {
     );
 
     void test(
+      `${run.label}: a restore that cannot save the current files changes nothing`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          repository(() => new Date()),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+              assertExit(
+                await mirrorctl(
+                  container,
+                  `apply ${customMirror(mirror.url)} --yes`,
+                ),
+                0,
+              );
+              const applied = await snapshot(container, "/etc/apt");
+
+              // Only the copy that a restore would be rolled back from fails.
+              await container.writeFile(
+                "/usr/local/bin/cp",
+                '#!/bin/sh\ncase "$*" in *rollback-*) exit 1 ;; esac\nexec /usr/bin/cp "$@"\n',
+              );
+              await container.mustSh("chmod 755 /usr/local/bin/cp");
+
+              const restored = await mirrorctl(container, "restore --yes");
+
+              assertExit(restored, 4);
+              assert.match(
+                restored.stderr,
+                /Cannot save the current files; the system was not changed/,
+              );
+              assert.equal(await snapshot(container, "/etc/apt"), applied);
+            }),
+        ),
+    );
+
+    void test(
       `${run.label}: a dry run on the running system writes neither files nor backups`,
       { skip: run.skip },
       () =>

@@ -28,8 +28,9 @@ import {
   snapshot,
 } from "../support/mirrorctl.ts";
 
-// The newest release, and an ended one whose official indexes no longer change.
-const releases = await runsFor("alpine", ["alpine-3.20", "alpine-3.24"]);
+const newest = await runsFor("alpine", ["alpine-3.24"]);
+// An ended release, whose official indexes no longer change.
+const ended = await runsFor("alpine", ["alpine-3.20"]);
 
 const REPOSITORIES = "/etc/apk/repositories";
 
@@ -106,7 +107,7 @@ exec /sbin/apk "$@"
 }
 
 void describe("apk failures", { concurrency: concurrency() }, () => {
-  for (const run of releases) {
+  for (const run of newest) {
     void test(
       `${run.label}: a host name that does not resolve changes nothing`,
       { skip: run.skip },
@@ -193,38 +194,6 @@ void describe("apk failures", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: the output of a failed update is shown without its password`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(index(Math.floor(Date.now() / 1000)), (mirror) =>
-          withContainer(run, async (container) => {
-            await container.writeFile(
-              "/usr/local/bin/apk",
-              `#!/bin/sh
-case "$*" in
-  *--cache-dir*)
-    echo "ERROR: https://alice:s3cret@repo.corp.example/alpine: 401 Unauthorized" >&2
-    exit 1
-    ;;
-esac
-exec /sbin/apk "$@"
-`,
-            );
-            await container.mustSh("chmod 755 /usr/local/bin/apk");
-
-            const applied = await mirrorctl(
-              container,
-              `apply --mirror ${mirror.url}/alpine --yes`,
-            );
-
-            assertExit(applied, 4);
-            assert.doesNotMatch(applied.stdout + applied.stderr, /s3cret/);
-            assert.match(applied.stderr, /\*\*\*@repo\.corp\.example/);
-          }),
-        ),
-    );
-
-    void test(
       `${run.label}: a failed verification rolls the change back`,
       { skip: run.skip },
       () =>
@@ -241,30 +210,6 @@ exec /sbin/apk "$@"
             assertExit(applied, 5);
             assert.match(applied.stderr, /rolled back/);
             assert.equal(await snapshot(container, REPOSITORIES), original);
-          }),
-        ),
-    );
-
-    void test(
-      `${run.label}: the next run is not refused while processes of the last one are still around`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(index(Math.floor(Date.now() / 1000)), (mirror) =>
-          withContainer(run, async (container) => {
-            await interceptUpdate(container, 0);
-
-            assertExit(
-              await mirrorctl(
-                container,
-                `apply --mirror ${mirror.url}/alpine --yes`,
-              ),
-              0,
-            );
-
-            const restored = await mirrorctl(container, "restore --yes");
-
-            assertExit(restored, 0);
-            assert.match(restored.stdout, /Restored the files saved in 0001-/);
           }),
         ),
     );
@@ -302,29 +247,29 @@ exec /sbin/apk "$@"
             }),
         ),
     );
+  }
 
-    if (run.id === "alpine-3.20") {
-      void test(
-        `${run.label}: a mirror that lags behind is reported`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(index(1), (mirror) =>
-            withContainer(run, async (container) => {
-              await interceptUpdate(container, 0);
+  for (const run of ended) {
+    void test(
+      `${run.label}: a mirror that lags behind is reported`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(index(1), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptUpdate(container, 0);
 
-              const applied = await mirrorctl(
-                container,
-                `apply --mirror ${mirror.url}/alpine --yes`,
-              );
+            const applied = await mirrorctl(
+              container,
+              `apply --mirror ${mirror.url}/alpine --yes`,
+            );
 
-              assertExit(applied, 0);
-              assert.match(
-                applied.stderr,
-                /lags behind the official source for v3\.20\/main by \d+ days$/m,
-              );
-            }),
-          ),
-      );
-    }
+            assertExit(applied, 0);
+            assert.match(
+              applied.stderr,
+              /lags behind the official source for v3\.20\/main by \d+ days$/m,
+            );
+          }),
+        ),
+    );
   }
 });

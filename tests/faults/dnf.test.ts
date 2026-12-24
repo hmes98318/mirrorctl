@@ -23,7 +23,9 @@ import { interceptMakecache, metadata, now } from "../support/repo-faults.ts";
 import { repoSettings } from "../support/repo-files.ts";
 
 const rocky = await runsFor("rocky", ["rocky-9"]);
-const releases = [...rocky, ...(await runsFor("centos", ["centos-7"]))];
+// The oldest Bash among the supported releases.
+const centos = await runsFor("centos", ["centos-7"]);
+const releases = [...rocky, ...centos];
 
 /** The package manager command of a release. */
 function packageManager(run: TestRun): string {
@@ -220,6 +222,37 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
     );
 
     void test(
+      `${run.label}: files that are written are relabeled, and a failure to do so is reported`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(metadata(now()), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptMakecache(container, command, 0);
+            await container.writeFile(
+              "/usr/local/bin/restorecon",
+              '#!/bin/sh\necho "$1" >>/tmp/relabeled\nexit 1\n',
+            );
+            await container.mustSh("chmod 755 /usr/local/bin/restorecon");
+
+            const applied = await mirrorctl(
+              container,
+              `apply --mirror ${mirror.url}/repo --yes`,
+            );
+
+            assertExit(applied, 0);
+            assert.match(
+              await container.readFile("/tmp/relabeled"),
+              /^\/etc\/yum\.repos\.d\/\S+\.repo$/m,
+            );
+            assert.match(
+              applied.stderr,
+              /restorecon failed for \/etc\/yum\.repos\.d\//,
+            );
+          }),
+        ),
+    );
+
+    void test(
       `${run.label}: metadata that the package manager cannot use fails the trial`,
       { skip: run.skip },
       () =>
@@ -266,90 +299,6 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
         ),
     );
 
-    void test(
-      `${run.label}: a rollback that cannot read the list of saved files is reported as failed`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(metadata(now()), (mirror) =>
-          withContainer(run, async (container) => {
-            await interceptMakecache(
-              container,
-              command,
-              1,
-              "mv /var/backups/mirrorctl/*/manifest.tsv /tmp/manifest.tsv",
-            );
-            const original = await snapshot(container, "/etc/yum.repos.d");
-
-            const applied = await mirrorctl(
-              container,
-              `apply --mirror ${mirror.url}/repo --yes`,
-            );
-
-            assertExit(applied, 6);
-            assert.doesNotMatch(applied.stderr, /rolled back/);
-            assert.match(
-              applied.stderr,
-              /Rollback failed\. Restore the files with: sh \/var\/backups\/mirrorctl\/\S+\/restore\.sh$/m,
-            );
-            // Nothing was put back, which the script that is named still does.
-            assert.notEqual(
-              await snapshot(container, "/etc/yum.repos.d"),
-              original,
-            );
-            await container.mustSh("sh /var/backups/mirrorctl/*/restore.sh");
-            assert.equal(
-              await snapshot(container, "/etc/yum.repos.d"),
-              original,
-            );
-          }),
-        ),
-    );
-
-    void test(
-      `${run.label}: a restore that cannot be rolled back keeps the copy that its report names`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(metadata(now()), (mirror) =>
-          withContainer(run, async (container) => {
-            await interceptMakecache(container, command, 0);
-            assertExit(
-              await mirrorctl(
-                container,
-                `apply --mirror ${mirror.url}/repo --yes`,
-              ),
-              0,
-            );
-            const applied = await snapshot(container, "/etc/yum.repos.d");
-
-            // The first file reaches its place, and nothing after it does.
-            await failMoves(container, '[ "$n" -gt 1 ]');
-
-            const restored = await mirrorctl(container, "restore --yes");
-
-            assertExit(restored, 6);
-            assert.match(
-              restored.stderr,
-              /Rollback failed\. Restore the files with: sh \/var\/backups\/mirrorctl\/rollback-\w+\/restore\.sh$/m,
-            );
-            assert.notEqual(
-              await snapshot(container, "/etc/yum.repos.d"),
-              applied,
-            );
-            // The copy is not one of the backups that the commands work with.
-            const listed = await mirrorctl(container, "backups");
-
-            assert.doesNotMatch(listed.stdout, /rollback/);
-            await container.mustSh(
-              "sh /var/backups/mirrorctl/rollback-*/restore.sh",
-            );
-            assert.equal(
-              await snapshot(container, "/etc/yum.repos.d"),
-              applied,
-            );
-          }),
-        ),
-    );
-
     // The scripts are written by Bash, whose version differs between releases.
     void test(
       `${run.label}: restore.sh puts back a file whose name needs quoting`,
@@ -388,44 +337,6 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
           }),
         ),
     );
-
-    const restores = [
-      { name: "a finished restore", failing: "false", status: 0 },
-      {
-        name: "a restore that is rolled back",
-        failing: '[ "$n" -eq 2 ]',
-        status: 5,
-      },
-    ];
-
-    for (const { name, failing, status } of restores) {
-      void test(
-        `${run.label}: ${name} leaves only the numbered backups`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(metadata(now()), (mirror) =>
-            withContainer(run, async (container) => {
-              await interceptMakecache(container, command, 0);
-              assertExit(
-                await mirrorctl(
-                  container,
-                  `apply --mirror ${mirror.url}/repo --yes`,
-                ),
-                0,
-              );
-              await failMoves(container, failing);
-
-              const restored = await mirrorctl(container, "restore --yes");
-
-              assertExit(restored, status);
-              assert.match(
-                await container.mustSh("ls /var/backups/mirrorctl"),
-                /^0001-\w+\nlock\n?$/,
-              );
-            }),
-          ),
-      );
-    }
 
     void test(
       `${run.label}: a disabled repository that the mirror lacks stays official`,
@@ -534,6 +445,135 @@ void describe("dnf failures", { concurrency: concurrency() }, () => {
               assert.match(
                 applied.stderr,
                 /lags behind the official source for \[base\] by \d+ days$/m,
+              );
+            }),
+          ),
+      );
+    }
+  }
+});
+
+/** The transaction around a change, which every backend shares. */
+void describe("rollback that fails", { concurrency: concurrency() }, () => {
+  for (const run of centos) {
+    const command = packageManager(run);
+
+    void test(
+      `${run.label}: a rollback that cannot read the list of saved files is reported as failed`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(metadata(now()), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptMakecache(
+              container,
+              command,
+              1,
+              "mv /var/backups/mirrorctl/*/manifest.tsv /tmp/manifest.tsv",
+            );
+            const original = await snapshot(container, "/etc/yum.repos.d");
+
+            const applied = await mirrorctl(
+              container,
+              `apply --mirror ${mirror.url}/repo --yes`,
+            );
+
+            assertExit(applied, 6);
+            assert.doesNotMatch(applied.stderr, /rolled back/);
+            assert.match(
+              applied.stderr,
+              /Rollback failed\. Restore the files with: sh \/var\/backups\/mirrorctl\/\S+\/restore\.sh$/m,
+            );
+            // Nothing was put back, which the script that is named still does.
+            assert.notEqual(
+              await snapshot(container, "/etc/yum.repos.d"),
+              original,
+            );
+            await container.mustSh("sh /var/backups/mirrorctl/*/restore.sh");
+            assert.equal(
+              await snapshot(container, "/etc/yum.repos.d"),
+              original,
+            );
+          }),
+        ),
+    );
+
+    void test(
+      `${run.label}: a restore that cannot be rolled back keeps the copy that its report names`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(metadata(now()), (mirror) =>
+          withContainer(run, async (container) => {
+            await interceptMakecache(container, command, 0);
+            assertExit(
+              await mirrorctl(
+                container,
+                `apply --mirror ${mirror.url}/repo --yes`,
+              ),
+              0,
+            );
+            const applied = await snapshot(container, "/etc/yum.repos.d");
+
+            // The first file reaches its place, and nothing after it does.
+            await failMoves(container, '[ "$n" -gt 1 ]');
+
+            const restored = await mirrorctl(container, "restore --yes");
+
+            assertExit(restored, 6);
+            assert.match(
+              restored.stderr,
+              /Rollback failed\. Restore the files with: sh \/var\/backups\/mirrorctl\/rollback-\w+\/restore\.sh$/m,
+            );
+            assert.notEqual(
+              await snapshot(container, "/etc/yum.repos.d"),
+              applied,
+            );
+            // The copy is not one of the backups that the commands work with.
+            const listed = await mirrorctl(container, "backups");
+
+            assert.doesNotMatch(listed.stdout, /rollback/);
+            await container.mustSh(
+              "sh /var/backups/mirrorctl/rollback-*/restore.sh",
+            );
+            assert.equal(
+              await snapshot(container, "/etc/yum.repos.d"),
+              applied,
+            );
+          }),
+        ),
+    );
+
+    const restores = [
+      { name: "a finished restore", failing: "false", status: 0 },
+      {
+        name: "a restore that is rolled back",
+        failing: '[ "$n" -eq 2 ]',
+        status: 5,
+      },
+    ];
+
+    for (const { name, failing, status } of restores) {
+      void test(
+        `${run.label}: ${name} leaves only the numbered backups`,
+        { skip: run.skip },
+        () =>
+          withFakeMirror(metadata(now()), (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptMakecache(container, command, 0);
+              assertExit(
+                await mirrorctl(
+                  container,
+                  `apply --mirror ${mirror.url}/repo --yes`,
+                ),
+                0,
+              );
+              await failMoves(container, failing);
+
+              const restored = await mirrorctl(container, "restore --yes");
+
+              assertExit(restored, status);
+              assert.match(
+                await container.mustSh("ls /var/backups/mirrorctl"),
+                /^0001-\w+\nlock\n?$/,
               );
             }),
           ),

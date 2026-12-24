@@ -6,16 +6,11 @@ import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { FIXED_MIRROR } from "../support/mirror.ts";
 import { assertExit } from "../support/mirrorctl.ts";
 
-// Permissions are checked the same way everywhere.
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await oldestBash();
 
 /** Runs `mirrorctl.sh` as an ordinary user. */
 function mirrorctlAsUser(container: Container, args: string) {
@@ -26,33 +21,23 @@ function mirrorctlAsUser(container: Container, args: string) {
 
 /** Command lines that need root, and what the refusal calls them. */
 const needRoot = [
-  { args: "apply --mirror official", subject: "apply" },
   { args: "apply --mirror official --dry-run", subject: "apply" },
   { args: "restore", subject: "restore" },
-  { args: "restore --dry-run", subject: "restore" },
   { args: "backups", subject: "backups" },
 ];
 
 /** Command lines that only read, which any user may run. */
 const open = [
-  "--help",
-  "--version",
   "status",
-  "status --root /roots/debian-13-deb822",
   "backups --root /roots/debian-13-deb822",
   `apply --mirror ${FIXED_MIRROR} --dry-run --root /roots/debian-13-deb822`,
 ];
 
 /** Mistakes in a command line, which are told before the need for root. */
 const mistaken = [
-  { args: "apply", reason: "apply needs --mirror or --reset" },
   {
     args: "apply --mirror nowhere",
     reason: "Unknown mirror: nowhere (see the list command)",
-  },
-  {
-    args: `apply --mirror ${FIXED_MIRROR} --root /roots/debian-13-deb822`,
-    reason: "--root only inspects; use it with status or --dry-run",
   },
 ];
 

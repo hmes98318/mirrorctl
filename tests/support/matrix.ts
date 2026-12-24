@@ -239,6 +239,23 @@ export async function runsFor(
   );
 }
 
+/**
+ * The release with the oldest supported Bash. The fixture tests of what every
+ * backend shares run on it alone: they read sample systems, so the release
+ * supplies the shell only.
+ */
+export function oldestBash(): Promise<TestRun[]> {
+  return runsFor("centos", ["centos-7"]);
+}
+
+/**
+ * A current and the oldest Bash, for what depends on how Bash reads a terminal:
+ * the interface, and the script that is piped into a shell.
+ */
+export async function currentAndOldestBash(): Promise<TestRun[]> {
+  return [...(await runsFor("debian", ["debian-13"])), ...(await oldestBash())];
+}
+
 /** Number of tests of one file that may use containers at the same time. */
 export function concurrency(): number {
   const value = Number(process.env.MC_TEST_CONCURRENCY ?? "4");

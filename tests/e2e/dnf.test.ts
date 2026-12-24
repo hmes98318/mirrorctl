@@ -95,34 +95,20 @@ void describe("dnf on a mirror", { concurrency: concurrency() }, () => {
           assert.match(again.stdout, /No changes needed/);
         }),
     );
-
-    void test(
-      `${run.label}: restore returns the repository files to their original bytes`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, "/etc/yum.repos.d");
-
-          assertExit(
-            await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
-            0,
-          );
-
-          const restored = await mirrorctl(container, "restore --yes");
-
-          assertExit(restored, 0);
-          assert.equal(await snapshot(container, "/etc/yum.repos.d"), original);
-        }),
-    );
   }
 });
 
 /**
  * Switches a system to a mirror and back to the official sources, and returns
- * the settings of its repositories from before the first switch.
+ * the settings and the files of its repositories from before the first switch.
  */
-async function switchThereAndBack(container: Container): Promise<RepoSettings> {
-  const original = await repoSettings(container);
+async function switchThereAndBack(
+  container: Container,
+): Promise<{ settings: RepoSettings; files: string }> {
+  const original = {
+    settings: await repoSettings(container),
+    files: await snapshot(container, "/etc/yum.repos.d"),
+  };
 
   assertExit(
     await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
@@ -133,6 +119,15 @@ async function switchThereAndBack(container: Container): Promise<RepoSettings> {
   return original;
 }
 
+/** Undoes both switches, which leaves the files as the image ships them. */
+async function assertRestores(
+  container: Container,
+  files: string,
+): Promise<void> {
+  assertExit(await mirrorctl(container, "restore 0001 --yes"), 0);
+  assert.equal(await snapshot(container, "/etc/yum.repos.d"), files);
+}
+
 // Releases whose official source is an archive have no vendor settings that a
 // switch back could restore.
 const maintained = releases.filter((run) => !ARCHIVED.has(run.id));
@@ -141,27 +136,28 @@ const archived = releases.filter((run) => ARCHIVED.has(run.id));
 void describe("dnf switching back", { concurrency: concurrency() }, () => {
   for (const run of maintained) {
     void test(
-      `${run.label}: the official sources have the vendor settings again`,
+      `${run.label}: the official sources have the vendor settings again, and restore the original files`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
-          const original = await switchThereAndBack(container);
+          const { settings, files } = await switchThereAndBack(container);
 
-          assert.deepEqual(await repoSettings(container), original);
+          assert.deepEqual(await repoSettings(container), settings);
           await container.mustSh(
             `${packageManager(run)} -y install tree && tree --version`,
           );
+          await assertRestores(container, files);
         }),
     );
   }
 
   for (const run of archived) {
     void test(
-      `${run.label}: the official sources are the vault of the project`,
+      `${run.label}: the official sources are the vault of the project, and restore the original files`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
-          await switchThereAndBack(container);
+          const { files } = await switchThereAndBack(container);
 
           const after = await enabledRepositories(
             container,
@@ -179,6 +175,7 @@ void describe("dnf switching back", { concurrency: concurrency() }, () => {
           await container.mustSh(
             `${packageManager(run)} -y install tree && tree --version`,
           );
+          await assertRestores(container, files);
         }),
     );
   }

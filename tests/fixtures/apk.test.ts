@@ -99,33 +99,6 @@ v2 ${treeOf(FIXED, "alpine")}/v3.24 main community
     );
 
     void test(
-      `${run.label}: switches back from a listed mirror whose Alpine directory has another name`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          await container.mustSh(
-            "cp -r /roots/alpine-3.24 /tmp/root && " +
-              "sed -i 's#https://dl-cdn[.]alpinelinux[.]org/alpine/#https://ftp.acc.umu.se/mirror/alpinelinux.org/#' " +
-              "/tmp/root/etc/apk/repositories",
-          );
-
-          const result = await mirrorctl(
-            container,
-            "apply --root /tmp/root --mirror official --dry-run",
-          );
-
-          assertExit(result, 0);
-          const planned = plannedContent(result.stdout, REPOSITORIES);
-
-          assert.doesNotMatch(planned, /umu/);
-          assert.match(
-            planned,
-            /^https:\/\/dl-cdn\.alpinelinux\.org\/alpine\/v3\.24\/main$/m,
-          );
-        }),
-    );
-
-    void test(
       `${run.label}: --replace-url switches a mirror that is not on the list`,
       { skip: run.skip },
       () =>

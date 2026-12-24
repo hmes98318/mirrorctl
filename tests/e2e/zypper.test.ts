@@ -113,11 +113,12 @@ void describe("zypper on a mirror", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: switching back to the official sources restores the vendor repositories`,
+      `${run.label}: switching back restores the vendor repositories, and restore the original files`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
           const original = await enabledRepositories(container);
+          const bytes = await snapshot(container, REPOS);
 
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
@@ -132,25 +133,8 @@ void describe("zypper on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           assert.deepEqual(await enabledRepositories(container), original);
           await installPackage(container);
-        }),
-    );
-
-    void test(
-      `${run.label}: restore returns the repository files to their original bytes`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, REPOS);
-
-          assertExit(
-            await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
-            0,
-          );
-
-          const restored = await mirrorctl(container, "restore --yes");
-
-          assertExit(restored, 0);
-          assert.equal(await snapshot(container, REPOS), original);
+          assertExit(await mirrorctl(container, "restore 0001 --yes"), 0);
+          assert.equal(await snapshot(container, REPOS), bytes);
         }),
     );
   }

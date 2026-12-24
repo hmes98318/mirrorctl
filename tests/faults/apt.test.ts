@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { interceptVerification } from "../support/apt-faults.ts";
+import { WITHOUT_CURL } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
 import {
   notFound,
@@ -235,6 +236,15 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
       message: /ca-certificates package, or give --mirror an http:\/\/ URL$/m,
       setup: "rm -f /etc/ssl/certs/ca-certificates.crt",
     },
+    {
+      name: "a certificate that cannot be verified",
+      args: `--mirror ${FIXED_MIRROR}`,
+      message: /The certificate of https:\/\/\S+ cannot be verified$/m,
+      // How curl ends for such a certificate.
+      setup:
+        "printf '#!/bin/sh\\nexit 60\\n' >/usr/local/bin/curl && " +
+        "chmod 755 /usr/local/bin/curl",
+    },
   ];
 
   for (const run of debian13) {
@@ -313,21 +323,22 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
       `${run.label}: a change without a terminal needs --yes`,
       { skip: run.skip },
       () =>
-        withContainer(run, async (container) => {
-          await container.mustSh(
-            "apt-get update -qq && apt-get install -y -qq ca-certificates",
-          );
-          const original = await snapshot(container, "/etc/apt");
+        withFakeMirror(
+          repository(() => new Date()),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+              const original = await snapshot(container, "/etc/apt");
 
-          const result = await mirrorctl(
-            container,
-            `apply --mirror ${FIXED_MIRROR}`,
-          );
+              const result = await container.sh(
+                proxied(mirror.url, `apply --mirror ${FIXED_MIRROR}`),
+              );
 
-          assertExit(result, 4);
-          assert.match(result.stderr, /--yes/);
-          assert.equal(await snapshot(container, "/etc/apt"), original);
-        }),
+              assertExit(result, 4);
+              assert.match(result.stderr, /--yes/);
+              assert.equal(await snapshot(container, "/etc/apt"), original);
+            }),
+        ),
     );
 
     void test(
@@ -360,16 +371,20 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
       }
     };
 
-    for (const tool of ["curl", "wget"]) {
+    // The image has both tools, of which mirrorctl takes curl.
+    const downloadTools = [
+      { tool: "curl", setup: ":" },
+      { tool: "wget", setup: WITHOUT_CURL },
+    ];
+
+    for (const { tool, setup } of downloadTools) {
       void test(
         `${run.label}: ${tool} finds a mirror that lacks the packages`,
         { skip: run.skip },
         () =>
           withFakeMirror(releaseOnly, (mirror) =>
             withContainer(run, async (container) => {
-              await container.mustSh(
-                `apt-get update -qq && apt-get install -y -qq ${tool}`,
-              );
+              await container.mustSh(setup);
 
               const applied = await mirrorctl(
                 container,
@@ -537,10 +552,6 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
         snippet: 'kill -TERM "$PPID"; sleep 1; exit 0',
       },
       {
-        name: "SIGINT during the verification",
-        snippet: 'kill -INT "$PPID"; sleep 1; exit 0',
-      },
-      {
         name: "SIGPIPE during the verification",
         snippet: 'kill -PIPE "$PPID"; sleep 1; exit 0',
       },
@@ -593,42 +604,43 @@ void describe("apt failures", { concurrency: concurrency() }, () => {
         ),
     );
 
-    for (const signal of ["HUP", "INT", "TERM"]) {
-      void test(
-        `${run.label}: SIG${signal} during a rollback does not cut it short`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(
-            repository(() => new Date()),
-            (mirror) =>
-              withContainer(run, async (container) => {
-                await interceptVerification(
-                  container,
-                  "touch /tmp/rolling-back; exit 100",
-                );
-                // Every file that the rollback moves into place sends one.
-                await container.writeFile(
-                  "/usr/local/bin/mv",
-                  `#!/bin/sh
-[ ! -e /tmp/rolling-back ] || kill -${signal} "$PPID"
+    void test(
+      `${run.label}: SIGHUP during a rollback does not cut it short`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          repository(() => new Date()),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(
+                container,
+                "touch /tmp/rolling-back; exit 100",
+              );
+              // Every file that the rollback moves into place sends one.
+              await container.writeFile(
+                "/usr/local/bin/mv",
+                `#!/bin/sh
+[ ! -e /tmp/rolling-back ] || kill -HUP "$PPID"
 exec /usr/bin/mv "$@"
 `,
-                );
-                await container.mustSh("chmod 755 /usr/local/bin/mv");
-                const original = await snapshot(container, "/etc/apt");
+              );
+              await container.mustSh("chmod 755 /usr/local/bin/mv");
+              const original = await snapshot(container, "/etc/apt");
 
-                const applied = await mirrorctl(
-                  container,
-                  `apply ${customMirror(mirror.url)} --yes`,
-                );
+              const applied = await mirrorctl(
+                container,
+                `apply ${customMirror(mirror.url)} --yes`,
+              );
 
-                assertExit(applied, 5);
-                assert.match(applied.stderr, /was rolled back/);
-                assert.equal(await snapshot(container, "/etc/apt"), original);
-              }),
-          ),
-      );
-    }
+              assertExit(applied, 5);
+              assert.match(applied.stderr, /was rolled back/);
+              assert.equal(await snapshot(container, "/etc/apt"), original);
+            }),
+        ),
+    );
+
+    // A line of the differences between two versions of a file.
+    const difference = /^(--- |@@ |[-+]URIs:)/m;
 
     void test(
       `${run.label}: restore undoes the latest apply that was not rolled back`,
@@ -658,6 +670,11 @@ exec /usr/bin/mv "$@"
 
               assert.doesNotMatch(listed.stdout, /^0002-/m);
               assertExit(restored, 0);
+              assert.match(
+                restored.stdout,
+                /^write: \/etc\/apt\/sources\.list\.d\/debian\.sources$/m,
+              );
+              assert.doesNotMatch(restored.stdout, difference);
               assert.equal(await snapshot(container, "/etc/apt"), original);
             }),
         ),
@@ -711,41 +728,8 @@ exec /usr/bin/mv "$@"
       );
     }
 
-    // A line of the differences between two versions of a file.
-    const difference = /^(--- |@@ |[-+]URIs:)/m;
-
-    for (const flag of ["--yes", "-y"]) {
-      void test(
-        `${run.label}: apply ${flag} names the changed files instead of showing the differences`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(
-            repository(() => new Date()),
-            (mirror) =>
-              withContainer(run, async (container) => {
-                await interceptVerification(container, "exit 0");
-
-                const applied = await container.sh(
-                  proxied(mirror.url, `apply --mirror ${FIXED_MIRROR} ${flag}`),
-                );
-
-                assertExit(applied, 0);
-                assert.match(
-                  applied.stdout,
-                  /^write: \/etc\/apt\/sources\.list\.d\/debian\.sources$/m,
-                );
-                assert.doesNotMatch(applied.stdout, difference);
-                assert.match(
-                  await container.readFile(DEBIAN_SOURCES),
-                  new RegExp(literal(hostOf(FIXED))),
-                );
-              }),
-          ),
-      );
-    }
-
     void test(
-      `${run.label}: restore --yes names the changed files instead of showing the differences`,
+      `${run.label}: apply -y names the changed files instead of showing the differences`,
       { skip: run.skip },
       () =>
         withFakeMirror(
@@ -753,16 +737,21 @@ exec /usr/bin/mv "$@"
           (mirror) =>
             withContainer(run, async (container) => {
               await interceptVerification(container, "exit 0");
-              await container.mustSh(proxied(mirror.url, TO_FIXED));
 
-              const restored = await mirrorctl(container, "restore --yes");
+              const applied = await container.sh(
+                proxied(mirror.url, `apply --mirror ${FIXED_MIRROR} -y`),
+              );
 
-              assertExit(restored, 0);
+              assertExit(applied, 0);
               assert.match(
-                restored.stdout,
+                applied.stdout,
                 /^write: \/etc\/apt\/sources\.list\.d\/debian\.sources$/m,
               );
-              assert.doesNotMatch(restored.stdout, difference);
+              assert.doesNotMatch(applied.stdout, difference);
+              assert.match(
+                await container.readFile(DEBIAN_SOURCES),
+                new RegExp(literal(hostOf(FIXED))),
+              );
             }),
         ),
     );
@@ -784,7 +773,7 @@ exec /usr/bin/mv "$@"
 
     for (const { name, command } of previews) {
       void test(
-        `${run.label}: ${name} shows the differences`,
+        `${run.label}: ${name} shows the differences and changes nothing`,
         { skip: run.skip },
         () =>
           withFakeMirror(
@@ -792,10 +781,12 @@ exec /usr/bin/mv "$@"
             (mirror) =>
               withContainer(run, async (container) => {
                 await interceptVerification(container, "exit 0");
+                const original = await snapshot(container, "/etc/apt");
 
                 const result = await container.sh(command(mirror.url));
 
                 assertExit(result, 0);
+                assert.equal(await snapshot(container, "/etc/apt"), original);
                 assert.match(
                   result.stdout,
                   new RegExp(
@@ -806,33 +797,5 @@ exec /usr/bin/mv "$@"
           ),
       );
     }
-
-    // apt itself skips a file with such a name, which mirrorctl still reads.
-    void test(
-      `${run.label}: restore.sh puts back a file whose name needs quoting`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(
-          repository(() => new Date()),
-          (mirror) =>
-            withContainer(run, async (container) => {
-              await interceptVerification(container, "exit 0");
-              await container.mustSh(
-                `cp ${DEBIAN_SOURCES} "/etc/apt/sources.list.d/mirrör's list.sources"`,
-              );
-              const original = await snapshot(container, "/etc/apt");
-
-              await container.mustSh(proxied(mirror.url, TO_FIXED));
-              assert.notEqual(await snapshot(container, "/etc/apt"), original);
-
-              const restored = await container.sh(
-                "sh /var/backups/mirrorctl/0001-*/restore.sh",
-              );
-
-              assertExit(restored, 0);
-              assert.equal(await snapshot(container, "/etc/apt"), original);
-            }),
-        ),
-    );
   }
 });

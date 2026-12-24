@@ -7,16 +7,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { FIXED_MIRROR } from "../support/mirror.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 
 // The fixtures describe other systems, so any release with Bash can read them.
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await oldestBash();
 
 /** Part of every password below, which no output may show. */
 const PASSWORD = /s3cret/;

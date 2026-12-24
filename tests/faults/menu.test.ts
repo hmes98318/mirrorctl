@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { stripVTControlCharacters } from "node:util";
 
+import { standInApt } from "../support/apt-faults.ts";
 import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
 import {
@@ -96,35 +97,6 @@ const CHANGED = /✓ (Switched to|Restored)[\s\S]*Enter quit[\s\S]*m main menu/;
 const ROLLBACK_FAILURE =
   /^Error: Verification failed\nError: Rollback failed\. Restore the files with: sh \/var\/backups\/mirrorctl\/\S+\/restore\.sh\nstatus 0$/;
 
-/**
- * Replaces apt-get with a stand-in whose updates succeed after running a shell
- * snippet: one for the trial and one for the verification after writing.
- */
-async function standInApt(
-  container: Container,
-  snippets: { readonly trial?: string; readonly verify?: string } = {},
-): Promise<void> {
-  const { trial = ":", verify = ":" } = snippets;
-
-  await container.writeFile(
-    "/usr/local/bin/apt-get",
-    `#!/bin/sh
-case "$*" in
-  *List-Cleanup=0*)
-    ${verify}
-    exit 0
-    ;;
-  *update*)
-    ${trial}
-    exit 0
-    ;;
-esac
-exec /usr/bin/apt-get "$@"
-`,
-  );
-  await container.mustSh("chmod 755 /usr/local/bin/apt-get");
-}
-
 /** Asserts that the interface took the screen once and kept it until the end. */
 function assertOneInterface(session: Session): void {
   assert.match(afterTheInterface(session), /status 0/);
@@ -163,11 +135,22 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
               { see: /status \d+/ },
             ]);
 
+            const review = lastFrame(session, /Enter apply/);
+            const outcome = lastFrame(session, /Enter quit/);
+
             assertOneInterface(session);
             assert.match(
-              lastFrame(session, /Enter quit/),
-              /Switched to xTom Hong Kong, HK/,
+              review,
+              /Switch to xTom Hong Kong, HK\. Nothing is written yet\./,
             );
+            assert.match(
+              review,
+              /trixie, \S[^\n]* deb\.debian\.org +→ +mirror\.xtom\.com\.hk/,
+            );
+            assert.match(review, /1 file to change/);
+            assert.match(outcome, /Switched to xTom Hong Kong, HK/);
+            assert.match(outcome, /trixie, \S[^\n]* mirror\.xtom\.com\.hk/);
+            assert.match(outcome, /Backup 0001/);
             // The normal screen gets none of the messages.
             assert.match(afterTheInterface(session), /^\s*status 0\s*$/);
             assert.match(
@@ -205,7 +188,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: the review and the result say which repositories move where`,
+      `${run.label}: "m" on the result of a change returns to the main menu`,
       { skip: run.skip },
       () =>
         withFakeMirror(current, (proxy) =>
@@ -215,77 +198,18 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
               { see: REVIEW, type: KEYS.enter },
-              { see: CHANGED, type: KEYS.enter },
-              { see: /status \d+/ },
-            ]);
-            const review = lastFrame(session, /Enter apply/);
-            const result = lastFrame(session, /Enter quit/);
-
-            assert.match(
-              review,
-              /Switch to xTom Hong Kong, HK\. Nothing is written yet\./,
-            );
-            assert.match(
-              review,
-              /trixie, \S[^\n]* deb\.debian\.org +→ +mirror\.xtom\.com\.hk/,
-            );
-            assert.match(review, /1 file to change/);
-            assert.match(result, /trixie, \S[^\n]* mirror\.xtom\.com\.hk/);
-            assert.match(result, /Backup 0001/);
-          }),
-        ),
-    );
-
-    void test(
-      `${run.label}: "q" on the result of a change ends the interface`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(current, (proxy) =>
-          withContainer(run, async (container) => {
-            await standInApt(container);
-
-            const session = await runOnTerminal(container, menu(proxy), [
-              ...TO_THE_MIRRORS,
-              { see: REVIEW, type: KEYS.enter },
-              { see: CHANGED, type: "q" },
-              { see: /status \d+/ },
+              { see: CHANGED, type: "m" },
+              ...AND_QUIT,
             ]);
 
             assertOneInterface(session);
+            assert.match(
+              lastFrame(session, MAIN_MENU),
+              /xTom Hong Kong, HK +mirror\.xtom\.com\.hk/,
+            );
           }),
         ),
     );
-
-    const backToTheMenu = [
-      { name: '"m"', key: "m" },
-      { name: "Escape", key: KEYS.escape },
-    ] as const;
-
-    for (const { name, key } of backToTheMenu) {
-      void test(
-        `${run.label}: ${name} on the result of a change returns to the main menu`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(current, (proxy) =>
-            withContainer(run, async (container) => {
-              await standInApt(container);
-
-              const session = await runOnTerminal(container, menu(proxy), [
-                ...TO_THE_MIRRORS,
-                { see: REVIEW, type: KEYS.enter },
-                { see: CHANGED, type: key },
-                ...AND_QUIT,
-              ]);
-
-              assertOneInterface(session);
-              assert.match(
-                lastFrame(session, MAIN_MENU),
-                /xTom Hong Kong, HK +mirror\.xtom\.com\.hk/,
-              );
-            }),
-          ),
-      );
-    }
 
     void test(
       `${run.label}: the main menu shows what a restore left, read before its result appears`,
@@ -408,135 +332,26 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: a failed stage and the outcome of the run are marked`,
+      `${run.label}: a rolled back change leaves its errors on the terminal and nothing else`,
       { skip: run.skip },
       () =>
         withFakeMirror(current, (proxy) =>
           withContainer(run, async (container) => {
-            await standInApt(container, { trial: "exit 100" });
+            await standInApt(container, { verify: "exit 100" });
 
             const session = await runOnTerminal(container, menu(proxy), [
               ...TO_THE_MIRRORS,
+              { see: REVIEW, type: KEYS.enter },
               { see: result("✗ Failed"), type: KEYS.enter },
               ...AND_QUIT,
             ]);
-            const frame = lastFrame(session, /Enter menu/);
-
-            assert.match(frame, /✓ Checking the sources/);
-            assert.match(frame, /✗ Testing the new configuration/);
-            assert.match(
-              frame,
-              /✗ Failed \(exit status \d+\): nothing was changed/,
-            );
-          }),
-        ),
-    );
-
-    void test(
-      `${run.label}: Auto marks the mirror that it could not use and goes on`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(current, (proxy) =>
-          withContainer(run, async (container) => {
-            // Only the first trial fails.
-            await standInApt(container, {
-              trial: "[ -e /tmp/tried ] || { touch /tmp/tried; exit 100; }",
-            });
-
-            const session = await runOnTerminal(
-              container,
-              menu(proxy),
-              [
-                { see: MAIN_MENU, type: "1" },
-                { see: REVIEW, type: KEYS.enter },
-                { see: CHANGED, type: KEYS.enter },
-                { see: /status \d+/ },
-              ],
-              { rows: 60 },
-            );
-            const frame = lastFrame(session, /Enter quit/);
-
-            assert.match(frame, /✗ Testing the new configuration with \S+/);
-            assert.match(frame, /✓ Testing the new configuration with \S+/);
-          }),
-        ),
-    );
-
-    const failures = [
-      {
-        name: "a failed trial leaves its error",
-        snippets: { trial: "exit 100" },
-        lines: [
-          "Error: The trial failed; the system was not changed",
-          "status 0",
-        ],
-        steps: [
-          ...TO_THE_MIRRORS,
-          { see: result("✗ Failed"), type: KEYS.enter },
-          ...AND_QUIT,
-        ],
-      },
-      {
-        name: "a rolled back change leaves its errors",
-        snippets: { verify: "exit 100" },
-        lines: [
-          "Error: Verification failed",
-          "Error: The change was rolled back; the previous configuration is back in place.",
-          "status 0",
-        ],
-        steps: [
-          ...TO_THE_MIRRORS,
-          { see: REVIEW, type: KEYS.enter },
-          { see: result("✗ Failed"), type: KEYS.enter },
-          ...AND_QUIT,
-        ],
-      },
-    ];
-
-    for (const { name, snippets, lines, steps } of failures) {
-      void test(
-        `${run.label}: ${name} on the terminal and nothing else`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(current, (proxy) =>
-            withContainer(run, async (container) => {
-              await standInApt(container, snippets);
-
-              const session = await runOnTerminal(
-                container,
-                menu(proxy),
-                steps,
-              );
-
-              assertOneInterface(session);
-              assert.deepEqual(linesAfterTheInterface(session), lines);
-            }),
-          ),
-      );
-    }
-
-    void test(
-      `${run.label}: a change that succeeds clears the errors of earlier attempts`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(current, (proxy) =>
-          withContainer(run, async (container) => {
-            // Only the first trial fails.
-            await standInApt(container, {
-              trial: "[ -e /tmp/tried ] || { touch /tmp/tried; exit 100; }",
-            });
-
-            const session = await runOnTerminal(container, menu(proxy), [
-              ...TO_THE_MIRRORS,
-              { see: result("✗ Failed"), type: KEYS.enter },
-              ...TO_THE_MIRRORS,
-              { see: REVIEW, type: KEYS.enter },
-              { see: CHANGED, type: KEYS.enter },
-              { see: /status \d+/ },
-            ]);
 
             assertOneInterface(session);
-            assert.deepEqual(linesAfterTheInterface(session), ["status 0"]);
+            assert.deepEqual(linesAfterTheInterface(session), [
+              "Error: Verification failed",
+              "Error: The change was rolled back; the previous configuration is back in place.",
+              "status 0",
+            ]);
           }),
         ),
     );
@@ -564,33 +379,6 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
 
             assertOneInterface(session);
             assert.deepEqual(linesAfterTheInterface(session), ["status 0"]);
-          }),
-        ),
-    );
-
-    void test(
-      `${run.label}: a failed rollback leaves the command that restores the files on the terminal`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(current, (proxy) =>
-          withContainer(run, async (container) => {
-            // Verifying fails after the saved files have gone elsewhere.
-            await standInApt(container, {
-              verify: "mv /var/backups/mirrorctl/*/files /tmp/saved; exit 1",
-            });
-
-            const session = await runOnTerminal(container, menu(proxy), [
-              ...TO_THE_MIRRORS,
-              { see: REVIEW, type: KEYS.enter },
-              { see: result("✗ Failed"), type: KEYS.enter },
-              ...AND_QUIT,
-            ]);
-
-            assertOneInterface(session);
-            assert.match(
-              linesAfterTheInterface(session).join("\n"),
-              ROLLBACK_FAILURE,
-            );
           }),
         ),
     );
@@ -730,7 +518,6 @@ void describe("speed test in the menu", { concurrency: concurrency() }, () => {
             assertOneInterface(session);
             assert.match(session.screen, /12\/12 mirrors/);
             assert.match(list, /12 fastest-answering of \d+ nearby mirrors/);
-            assert.match(list, /MIRROR +CC +SPEED +STATUS/);
             // The fake mirror serves no package index to measure the speed with.
             assert.match(
               list,

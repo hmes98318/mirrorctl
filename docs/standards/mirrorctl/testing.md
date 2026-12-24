@@ -25,6 +25,8 @@ Test mirrorctl only through the command line of the built script, run inside con
 - Take expected values from an independent source, such as the vendor defaults shipped in a distribution image, a literal written by hand, or the design documents. Never compute them with the implementation under test.
 - Share no state between tests, and use the network, mirrors, or the clock only where the surface's dependency strategy requires it.
 - Do not put conditionals or loops in test bodies; generate repeated cases by calling `test` once per entry of a case table.
+- Cover each behavior once. Add a case for another input, release, or backend only when it takes a different path through the code.
+- Run a fixture test of behavior that every backend shares on `centos:7` only, which has the oldest supported Bash; a test of how Bash reads a terminal or a piped script runs on a current release too.
 - Test what the interface does, not how it is drawn: assert on the text it shows, the keys it answers, and the state it leaves behind, never on layout, colors, truncation, frame characters, or screen size.
 
 ## Mirrors

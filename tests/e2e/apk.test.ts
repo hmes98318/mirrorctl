@@ -79,11 +79,12 @@ void describe("apk on a mirror", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: switching back to the official sources restores the vendor repositories`,
+      `${run.label}: switching back restores the vendor repositories, and restore the original file`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
           const original = await repositories(container);
+          const bytes = await snapshot(container, "/etc/apk/repositories");
 
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
@@ -98,27 +99,10 @@ void describe("apk on a mirror", { concurrency: concurrency() }, () => {
           assertExit(applied, 0);
           assert.deepEqual(await repositories(container), original);
           await container.mustSh("apk add tree && tree --version");
-        }),
-    );
-
-    void test(
-      `${run.label}: restore returns the repository file to its original bytes`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, "/etc/apk/repositories");
-
-          assertExit(
-            await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
-            0,
-          );
-
-          const restored = await mirrorctl(container, "restore --yes");
-
-          assertExit(restored, 0);
+          assertExit(await mirrorctl(container, "restore 0001 --yes"), 0);
           assert.equal(
             await snapshot(container, "/etc/apk/repositories"),
-            original,
+            bytes,
           );
         }),
     );

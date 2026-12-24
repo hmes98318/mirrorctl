@@ -65,10 +65,12 @@ void describe("pacman on a mirror", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: switching back to the official sources uses the servers of the project`,
+      `${run.label}: switching back uses the servers of the project, and restore the original list`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
+          const original = await snapshot(container, MIRRORLIST);
+
           assertExit(
             await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
             0,
@@ -85,24 +87,7 @@ void describe("pacman on a mirror", { concurrency: concurrency() }, () => {
             "https://fastly.mirror.pkgbuild.com/core/os/x86_64",
           ]);
           await container.mustSh("pacman -Syu --noconfirm tree");
-        }),
-    );
-
-    void test(
-      `${run.label}: restore returns the mirror list to its original bytes`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, MIRRORLIST);
-
-          assertExit(
-            await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
-            0,
-          );
-
-          const restored = await mirrorctl(container, "restore --yes");
-
-          assertExit(restored, 0);
+          assertExit(await mirrorctl(container, "restore 0001 --yes"), 0);
           assert.equal(await snapshot(container, MIRRORLIST), original);
         }),
     );

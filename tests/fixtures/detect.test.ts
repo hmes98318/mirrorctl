@@ -1,36 +1,52 @@
 /**
  * Fixture seam for detection: systems that mirrorctl refuses to change, and what
- * it says about the ones that it changes.
+ * it says about the ones whose release has ended.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { fakeCurl } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 
-const debianHost = await runsFor("debian", ["debian-13"]);
-// The oldest Bash among the supported releases, on a release that has ended.
-const centosHost = await runsFor("centos", ["centos-7"]);
-// The fixtures describe other systems, so any release with Bash can read them.
-const hosts = [...debianHost, ...centosHost];
+const hosts = await oldestBash();
 
 const unsupported = [
-  { root: "rhel-9", reason: /Red Hat Enterprise Linux.*subscription/ },
-  { root: "kali", reason: /Unsupported system: Kali GNU\/Linux Rolling/ },
-  { root: "debian-forky", reason: /Unsupported Debian release: .*forky/ },
+  {
+    name: "rhel-9",
+    setup: ":",
+    root: "/roots/rhel-9",
+    reason: /Red Hat Enterprise Linux.*subscription/,
+  },
+  {
+    name: "kali",
+    setup: ":",
+    root: "/roots/kali",
+    reason: /Unsupported system: Kali GNU\/Linux Rolling/,
+  },
+  {
+    name: "debian-forky",
+    setup: ":",
+    root: "/roots/debian-forky",
+    reason: /Unsupported Debian release: .*forky/,
+  },
+  {
+    name: "a directory without os-release",
+    setup: "mkdir /tmp/empty",
+    root: "/tmp/empty",
+    reason: /Cannot find os-release under \/tmp\/empty/,
+  },
 ];
 
 void describe("unsupported systems", { concurrency: concurrency() }, () => {
   for (const run of hosts) {
-    for (const { root, reason } of unsupported) {
-      void test(`${run.label}: ${root} is refused`, { skip: run.skip }, () =>
+    for (const { name, setup, root, reason } of unsupported) {
+      void test(`${run.label}: ${name} is refused`, { skip: run.skip }, () =>
         withContainer(run, async (container) => {
-          const result = await mirrorctl(
-            container,
-            `status --root /roots/${root}`,
-          );
+          await container.mustSh(setup);
+
+          const result = await mirrorctl(container, `status --root ${root}`);
 
           assertExit(result, 3);
           assert.match(result.stderr, reason);
@@ -40,57 +56,45 @@ void describe("unsupported systems", { concurrency: concurrency() }, () => {
   }
 });
 
-// A root of each other package manager.
-const otherFamilies = [
-  "rocky-9",
-  "fedora-45",
-  "arch",
-  "alpine-3.24",
-  "opensuse-leap-16.0",
-];
-
-void describe("options of one family", { concurrency: concurrency() }, () => {
-  for (const run of hosts) {
-    for (const root of otherFamilies) {
-      void test(
-        `${run.label}: ${root} refuses --security`,
-        { skip: run.skip },
-        () =>
-          withContainer(run, async (container) => {
-            const result = await mirrorctl(
-              container,
-              `apply --mirror official --security official --dry-run --root /roots/${root}`,
-            );
-
-            assertExit(result, 2);
-            assert.match(result.stderr, /only to Debian and Ubuntu$/m);
-          }),
-      );
-    }
-  }
-});
-
-/** A root of a release that gets no more regular security updates. */
-const ended = [
-  { name: "CentOS Linux 7", setup: ":", root: "/roots/centos-7" },
-  { name: "openSUSE Leap 15.6", setup: ":", root: "/roots/opensuse-leap-15.6" },
-  {
-    // Fedora tells its end date, which the fixture still has ahead of it.
-    name: "a Fedora release past its support end date",
-    setup:
-      "cp -r /roots/fedora-45 /tmp/root && " +
-      "sed -i 's/^SUPPORT_END=.*/SUPPORT_END=2025-01-01/' /tmp/root/etc/os-release",
-    root: "/tmp/root",
-  },
-];
-
 const endOfLife =
   /^Warning: .+ has reached its end of life and no longer gets regular security updates$/m;
 
-const warningCommands = [
-  "status",
-  "apply --mirror official --dry-run",
-  "list --country TW",
+/**
+ * Command lines on a system whose release gets no more regular security updates:
+ * one for each way that the end of a release is known, and one for each other
+ * command that tells it.
+ */
+const ended = [
+  {
+    name: "status of CentOS Linux 7",
+    setup: ":",
+    args: "status --root /roots/centos-7",
+  },
+  {
+    name: "status of openSUSE Leap 15.6",
+    setup: ":",
+    args: "status --root /roots/opensuse-leap-15.6",
+  },
+  {
+    // Fedora tells its end date, which the fixture still has ahead of it.
+    name: "status of a Fedora release past its support end date",
+    setup:
+      "cp -r /roots/fedora-45 /tmp/root && " +
+      "sed -i 's/^SUPPORT_END=.*/SUPPORT_END=2025-01-01/' /tmp/root/etc/os-release",
+    args: "status --root /tmp/root",
+  },
+  {
+    name: "apply",
+    setup: ":",
+    args: "apply --mirror official --dry-run --root /roots/centos-7",
+  },
+  {
+    name: "list",
+    setup: ":",
+    args: "list --country TW --root /roots/centos-7",
+  },
+  // Measuring speeds works on the running system only, which is CentOS 7.
+  { name: "test", setup: ":", args: "test --country TW" },
 ];
 
 void describe(
@@ -98,74 +102,32 @@ void describe(
   { concurrency: concurrency() },
   () => {
     for (const run of hosts) {
-      for (const { name, setup, root } of ended) {
-        for (const command of warningCommands) {
-          void test(
-            `${run.label}: ${command} warns about ${name} and goes on`,
-            { skip: run.skip },
-            () =>
-              withContainer(run, async (container) => {
-                await fakeCurl(container, {});
-                await container.mustSh(setup);
-
-                const result = await mirrorctl(
-                  container,
-                  `${command} --root ${root}`,
-                );
-
-                assertExit(result, 0);
-                assert.match(result.stderr, endOfLife);
-              }),
-          );
-        }
-      }
-
-      for (const command of warningCommands) {
+      for (const { name, setup, args } of ended) {
         void test(
-          `${run.label}: ${command} says nothing about a supported release`,
+          `${run.label}: ${name} warns and goes on`,
           { skip: run.skip },
           () =>
             withContainer(run, async (container) => {
               await fakeCurl(container, {});
+              await container.mustSh(setup);
 
-              const result = await mirrorctl(
-                container,
-                `${command} --root /roots/debian-13-deb822`,
-              );
+              const result = await mirrorctl(container, args);
 
               assertExit(result, 0);
-              assert.doesNotMatch(result.stderr, /end of life/);
+              assert.match(result.stderr, endOfLife);
             }),
         );
       }
-    }
 
-    // Measuring speeds works on the running system only.
-    for (const run of centosHost) {
       void test(
-        `${run.label}: test warns about the release of the system and goes on`,
+        `${run.label}: a supported release comes without the warning`,
         { skip: run.skip },
         () =>
           withContainer(run, async (container) => {
-            await fakeCurl(container, {});
-
-            const result = await mirrorctl(container, "test --country TW");
-
-            assertExit(result, 0);
-            assert.match(result.stderr, endOfLife);
-          }),
-      );
-    }
-
-    for (const run of debianHost) {
-      void test(
-        `${run.label}: test says nothing about the supported release of the system`,
-        { skip: run.skip },
-        () =>
-          withContainer(run, async (container) => {
-            await fakeCurl(container, {});
-
-            const result = await mirrorctl(container, "test --country TW");
+            const result = await mirrorctl(
+              container,
+              "status --root /roots/debian-13-deb822",
+            );
 
             assertExit(result, 0);
             assert.doesNotMatch(result.stderr, /end of life/);

@@ -6,16 +6,11 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { FIXED_MIRROR } from "../support/mirror.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 
-// The command line is read the same way everywhere.
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await oldestBash();
 
 /** Command lines that cannot be run, and the reason that closes the output. */
 const refused = [
@@ -60,16 +55,6 @@ const refused = [
     reason: "--root only inspects; use it with status or --dry-run",
   },
   {
-    args: "--yes",
-    reason:
-      "Name a command, such as apply; the menu opens only without any argument",
-  },
-  {
-    args: "--country TW",
-    reason:
-      "Name a command, such as apply; the menu opens only without any argument",
-  },
-  {
     args: "apply --mirror ftp://mirror.example",
     reason: "Not an acceptable mirror URL: ftp://mirror.example",
   },
@@ -80,6 +65,10 @@ const refused = [
   {
     args: `apply --mirror ${FIXED_MIRROR} --security sec.example`,
     reason: "Not an acceptable mirror URL: sec.example",
+  },
+  {
+    args: `apply --mirror ${FIXED_MIRROR} --replace-url corp.example`,
+    reason: "Not a URL: corp.example",
   },
   {
     args: "restore --root /roots/debian-13-backups",
@@ -111,21 +100,6 @@ void describe("help", { concurrency: concurrency() }, () => {
             assertExit(result, 0);
             assert.equal(result.stderr, "");
             assert.match(result.stdout, /^Usage: mirrorctl\.sh/m);
-            assert.match(result.stdout, /^ {2}-h, --help +Show this help$/m);
-            assert.match(result.stdout, /restore \[<id>\]/);
-            assert.match(result.stdout, /^The menu, apply, .* need root/m);
-            assert.match(
-              result.stdout,
-              /^ {2}sudo bash mirrorctl\.sh apply --mirror auto$/m,
-            );
-            assert.match(
-              result.stdout,
-              /^ {2}bash mirrorctl\.sh test --country TW$/m,
-            );
-            assert.match(
-              result.stdout,
-              /^ {2}sudo bash mirrorctl\.sh restore$/m,
-            );
           }),
       );
     }

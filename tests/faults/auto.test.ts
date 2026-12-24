@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import type { ServerResponse } from "node:http";
 import { describe, test } from "node:test";
 
-import { interceptVerification } from "../support/apt-faults.ts";
+import { interceptVerification, standInApt } from "../support/apt-faults.ts";
 import { withContainer } from "../support/docker.ts";
 import {
   notFound,
@@ -183,15 +183,6 @@ function indexRequests(mirror: FakeMirror): number {
   return mirror.requests.filter((path) => path.endsWith("/Packages.xz")).length;
 }
 
-/**
- * The ways that a system says it is in Taiwan: its time zone, which the test
- * containers have, or the option, given to a system whose time zone says nothing.
- */
-const TAIWAN_SYSTEMS = [
-  { how: "the time zone", environment: "", options: "" },
-  { how: "the option", environment: "TZ=UTC ", options: "--country TW " },
-] as const;
-
 /** The message that names the mirror that was applied. */
 function done(id: string): RegExp {
   return new RegExp(`^Done: applied the configuration for ${id}\\.$`, "m");
@@ -252,6 +243,46 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
                 ),
               );
               assert.doesNotMatch(sources, new RegExp(hostOf(OTHER)));
+            }),
+        ),
+    );
+
+    void test(
+      `${run.label}: a mirror whose trial fails is passed over for the next one`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          // Two mirrors answer, and the official hosts that stay in use.
+          timed(
+            catalog({ [hostOf(FIXED)]: QUICK, [hostOf(OTHER)]: QUICK }),
+            QUICK,
+          ),
+          (mirror) =>
+            withContainer(run, async (container) => {
+              // Only the first trial fails.
+              await standInApt(container, {
+                trial: "[ -e /tmp/tried ] || { touch /tmp/tried; exit 100; }",
+              });
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              const [, failed] =
+                /^Warning: (\S+) cannot be used$/m.exec(result.stderr) ?? [];
+              const [, applied] =
+                /^Done: applied the configuration for (\S+)\.$/m.exec(
+                  result.stdout,
+                ) ?? [];
+
+              assert.deepEqual(
+                [failed, applied].sort(),
+                [FIXED.id, OTHER.id].sort(),
+              );
             }),
         ),
     );
@@ -367,46 +398,44 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
 
     // The mirror in China answers at once and sends its index at once, so that it
     // wins unless it is left out.
-    for (const system of TAIWAN_SYSTEMS) {
-      void test(
-        `${run.label}: a system in Taiwan, by ${system.how}, does not measure mirrors in China`,
-        { skip: run.skip },
-        () =>
-          withFakeMirror(
-            timed(
-              catalog({
-                [hostOf(CHINA)]: QUICK,
-                [hostOf(FIXED)]: { answer: 300, index: 1500 },
-              }),
-              QUICK,
-            ),
-            (mirror) =>
-              withContainer(run, async (container) => {
-                await interceptVerification(container, "exit 0");
-
-                const result = await container.sh(
-                  plainMirrorctl(
-                    `apply --mirror auto ${system.options}--yes`,
-                    `http_proxy=${mirror.url} ${system.environment}`,
-                  ),
-                );
-
-                assertExit(result, 0);
-                assert.match(
-                  result.stdout,
-                  new RegExp(
-                    `^Done: applied the configuration for ${FIXED.id}\\.$`,
-                    "m",
-                  ),
-                );
-                assert.deepEqual(
-                  mirror.requests.filter((url) => url.includes(hostOf(CHINA))),
-                  [],
-                );
-              }),
+    void test(
+      `${run.label}: a system in Taiwan does not measure mirrors in China`,
+      { skip: run.skip },
+      () =>
+        withFakeMirror(
+          timed(
+            catalog({
+              [hostOf(CHINA)]: QUICK,
+              [hostOf(FIXED)]: { answer: 300, index: 1500 },
+            }),
+            QUICK,
           ),
-      );
-    }
+          (mirror) =>
+            withContainer(run, async (container) => {
+              await interceptVerification(container, "exit 0");
+
+              const result = await container.sh(
+                plainMirrorctl(
+                  "apply --mirror auto --yes",
+                  `http_proxy=${mirror.url} `,
+                ),
+              );
+
+              assertExit(result, 0);
+              assert.match(
+                result.stdout,
+                new RegExp(
+                  `^Done: applied the configuration for ${FIXED.id}\\.$`,
+                  "m",
+                ),
+              );
+              assert.deepEqual(
+                mirror.requests.filter((url) => url.includes(hostOf(CHINA))),
+                [],
+              );
+            }),
+        ),
+    );
 
     void test(
       `${run.label}: a system in Japan still measures mirrors in China`,
@@ -537,11 +566,19 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
     // speed alone. Hosts outside the catalog, the official one among them,
     // answer at once.
     const passedOver = [
-      { behind: 73, which: "3 days behind comes after a current one" },
-      { behind: 193, which: "8 days behind is not chosen" },
+      {
+        behind: 73,
+        measured: true,
+        which: "3 days behind comes after a current one",
+      },
+      {
+        behind: 193,
+        measured: false,
+        which: "8 days behind is not measured or chosen",
+      },
     ];
 
-    for (const { behind, which } of passedOver) {
+    for (const { behind, measured, which } of passedOver) {
       void test(
         `${run.label}: a quicker mirror ${which}`,
         { skip: run.skip },
@@ -567,41 +604,18 @@ void describe("automatic choice", { concurrency: concurrency() }, () => {
 
                 assertExit(result, 0);
                 assert.match(result.stdout, done(FIXED.id));
+                assert.equal(
+                  mirror.requests.some(
+                    (url) =>
+                      url.includes(hostOf(OTHER)) &&
+                      url.endsWith("/Packages.xz"),
+                  ),
+                  measured,
+                );
               }),
           ),
       );
     }
-
-    void test(
-      `${run.label}: a mirror more than 7 days behind is not measured`,
-      { skip: run.skip },
-      () =>
-        withFakeMirror(
-          timed(
-            catalog({ [hostOf(FIXED)]: SLOWER, [hostOf(OTHER)]: STALE }),
-            QUICK,
-          ),
-          (mirror) =>
-            withContainer(run, async (container) => {
-              await interceptVerification(container, "exit 0");
-
-              await container.sh(
-                plainMirrorctl(
-                  "apply --mirror auto --yes",
-                  `http_proxy=${mirror.url} `,
-                ),
-              );
-
-              assert.deepEqual(
-                mirror.requests.filter(
-                  (url) =>
-                    url.includes(hostOf(OTHER)) && url.endsWith("/Packages.xz"),
-                ),
-                [],
-              );
-            }),
-        ),
-    );
 
     void test(
       `${run.label}: a mirror farther away is chosen when every nearby one is behind`,

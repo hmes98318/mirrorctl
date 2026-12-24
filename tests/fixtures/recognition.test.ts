@@ -6,17 +6,13 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { FIXED, FIXED_MIRROR, literal, treeOf } from "../support/mirror.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 import { plannedContent, plannedFiles } from "../support/output.ts";
 
 // The fixtures describe other systems, so any release with Bash can read them.
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await oldestBash();
 
 const APK = "/etc/apk/repositories";
 const ROCKY = "/etc/yum.repos.d/rocky.repo";
@@ -86,6 +82,15 @@ const listed = [
     ),
     file: "/etc/yum.repos.d/centos.repo",
     mirror: /mirrorservice/,
+  },
+  {
+    name: "the openSUSE tree of a mirror in mirror/opensuse.org",
+    setup:
+      "cp -r /roots/opensuse-tumbleweed /tmp/root && " +
+      "sed -i 's#http://download[.]opensuse[.]org/#https://ftp.acc.umu.se/mirror/opensuse.org/#' " +
+      "/tmp/root/etc/zypp/repos.d/*.repo",
+    file: "/etc/zypp/repos.d/repo-oss.repo",
+    mirror: /umu/,
   },
 ];
 
@@ -310,37 +315,6 @@ void describe("official addresses", { concurrency: concurrency() }, () => {
               "/etc/apt/sources.list.d/debian.sources",
             ),
             new RegExp(`^URIs: ${literal(treeOf(FIXED, "debian"))}$`, "m"),
-          );
-        }),
-    );
-
-    void test(
-      `${run.label}: --replace-url of a tree root switches the repositories below it`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          await container.mustSh(
-            edited(
-              "rocky-9",
-              ROCKY,
-              `${sourced("baseos", "baseurl=https://repo.corp.example/rocky/$releasever/BaseOS/$basearch/os/")}; ` +
-                sourced(
-                  "appstream",
-                  "baseurl=https://repo.corp.example/rocky/$releasever/AppStream/$basearch/os/",
-                ),
-            ),
-          );
-
-          const result = await mirrorctl(
-            container,
-            `apply --root /tmp/root --mirror ${FIXED_MIRROR} --dry-run ` +
-              "--replace-url https://repo.corp.example/rocky",
-          );
-
-          assertExit(result, 0);
-          assert.doesNotMatch(
-            plannedContent(result.stdout, ROCKY),
-            /repo\.corp\.example/,
           );
         }),
     );

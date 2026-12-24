@@ -9,16 +9,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 import { plannedContent } from "../support/output.ts";
 
 // The fixtures describe other systems, so any release with Bash can read them.
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await oldestBash();
 
 void describe("backups", { concurrency: concurrency() }, () => {
   for (const run of hosts) {
@@ -84,7 +80,6 @@ Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg
 /** Restores that go back to a state, and the state that they reach. */
 const reaching = [
   { args: "restore", reaches: STATES.twds },
-  { args: "restore 0002", reaches: STATES.twds },
   { args: "restore 0001", reaches: STATES.official },
 ];
 

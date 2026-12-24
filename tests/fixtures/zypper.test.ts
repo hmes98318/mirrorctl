@@ -11,11 +11,7 @@ import { FIXED_MIRROR, FIXED, treeOf } from "../support/mirror.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 import { plannedContent, plannedFiles } from "../support/output.ts";
 
-// The oldest and the newest Bash among the supported releases.
-const hosts = await runsFor("opensuse", [
-  "opensuse-leap-15.6",
-  "opensuse-tumbleweed",
-]);
+const hosts = await runsFor("opensuse", ["opensuse-leap-15.6"]);
 
 const REPOS = "/etc/zypp/repos.d";
 
@@ -172,7 +168,7 @@ keeppackages=0
         }),
     );
 
-    for (const root of ["leap-15.6", "leap-16.0", "tumbleweed"]) {
+    for (const root of ["leap-16.0", "tumbleweed"]) {
       void test(
         `${run.label}: the official source of a fresh opensuse-${root} changes nothing`,
         { skip: run.skip },
@@ -188,35 +184,6 @@ keeppackages=0
           }),
       );
     }
-
-    void test(
-      `${run.label}: switches back from a listed mirror whose openSUSE directory has another name`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          await container.mustSh(
-            "cp -r /roots/opensuse-tumbleweed /tmp/root && " +
-              "sed -i 's#http://download[.]opensuse[.]org/#https://ftp.acc.umu.se/mirror/opensuse.org/#' " +
-              "/tmp/root/etc/zypp/repos.d/*.repo",
-          );
-
-          const result = await mirrorctl(
-            container,
-            "apply --root /tmp/root --mirror official --dry-run",
-          );
-
-          assertExit(result, 0);
-          const planned = plannedContent(
-            result.stdout,
-            `${REPOS}/repo-oss.repo`,
-          );
-
-          assert.match(
-            planned,
-            /^baseurl=http:\/\/download\.opensuse\.org\/tumbleweed\/repo\/oss\/?$/m,
-          );
-        }),
-    );
 
     void test(
       `${run.label}: switching back points mirrored repositories at the official source`,

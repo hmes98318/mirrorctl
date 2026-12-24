@@ -72,14 +72,6 @@ const refused = [
       refusal(run, "list", DOWNLOAD + CERTIFICATES, "curl ca-certificates"),
   },
   {
-    name: "test without a download tool and CA certificates",
-    runs: BARE,
-    after: ":",
-    args: "test",
-    stderr: (run: TestRun) =>
-      refusal(run, "test", DOWNLOAD + CERTIFICATES, "curl ca-certificates"),
-  },
-  {
     name: "list with a download tool but without CA certificates",
     runs: BARE,
     after: FAKE_CURL,
@@ -97,7 +89,7 @@ const refused = [
   },
   {
     name: "restore without flock",
-    runs: [...BARE, ...OLDEST],
+    runs: BARE,
     after: ":",
     args: "restore",
     stderr: (run: TestRun) => refusal(run, "restore", LOCK, "util-linux"),
@@ -115,9 +107,7 @@ const allowed = [
     name: "backups on another root",
     args: "backups --root /roots/debian-13-deb822",
   },
-].flatMap((entry) =>
-  [...BARE, ...OLDEST].map((run) => ({ after: ":", ...entry, run })),
-);
+].flatMap((entry) => BARE.map((run) => ({ after: ":", ...entry, run })));
 
 void describe("the environment check", { concurrency: concurrency() }, () => {
   for (const { name, run, after, args, stderr } of refused) {

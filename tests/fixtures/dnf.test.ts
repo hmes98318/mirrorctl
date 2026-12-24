@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import type { TestRun } from "../support/matrix.ts";
 import {
   FIXED,
@@ -30,11 +30,8 @@ const EPEL_METALINK =
 /** A copy of a sample root that a test may change. */
 const COPY = "/tmp/root";
 
-const hosts = [
-  ...(await runsFor("rocky", ["rocky-9"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+// yum systems have the oldest Bash among the supported releases.
+const hosts = await oldestBash();
 
 /** The architecture that the RPM tools of a run report. */
 function rpmArch(run: TestRun): string {

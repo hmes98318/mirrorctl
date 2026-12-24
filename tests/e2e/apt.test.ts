@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
+import { WITHOUT_CURL } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
@@ -24,14 +25,6 @@ import {
   plainMirrorctl,
   snapshot,
 } from "../support/mirrorctl.ts";
-import {
-  KEYS,
-  lastFrame,
-  MAIN_MENU,
-  MIRROR_LIST,
-  REVIEW,
-  runOnTerminal,
-} from "../support/terminal.ts";
 
 // Releases whose archives mirrors still carry in the usual place.
 const releases = [
@@ -110,9 +103,19 @@ void describe("apt on a mirror", { concurrency: concurrency() }, () => {
           assert.match(again.stdout, /No changes needed/);
         }),
     );
+  }
+});
 
+// The oldest and a current apt.
+const sandboxed = [
+  ...(await runsFor("ubuntu", ["ubuntu-18.04"])),
+  ...(await runsFor("debian", ["debian-13"])),
+];
+
+void describe("apt during the trial", { concurrency: concurrency() }, () => {
+  for (const run of sandboxed) {
     void test(
-      `${run.label}: apt keeps downloading as its unprivileged user during the trial`,
+      `${run.label}: apt keeps downloading as its unprivileged user`,
       { skip: run.skip },
       () =>
         withContainer(run, async (container) => {
@@ -142,68 +145,6 @@ exit $status
             new RegExp(literal(`${chosenMirror(applied).url}/`)),
           );
           assert.doesNotMatch(printed, /unsandboxed/);
-        }),
-    );
-
-    void test(
-      `${run.label}: restore 0001 and restore.sh undo every apply`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, "/etc/apt");
-          const first = await mirrorctl(
-            container,
-            `apply --mirror ${LIVE_MIRROR} --yes`,
-          );
-
-          assertExit(first, 0);
-          const chosen = chosenMirror(first);
-
-          assertExit(
-            await mirrorctl(container, "apply --mirror official --yes"),
-            0,
-          );
-
-          const listed = await mirrorctl(container, "backups");
-          const restored = await mirrorctl(container, "restore 0001 -y");
-          const afterRestore = await snapshot(container, "/etc/apt");
-
-          assertExit(
-            await mirrorctl(container, `apply --mirror ${chosen.id} --yes`),
-            0,
-          );
-          await container.mustSh(
-            'sh "$(ls -d /var/backups/mirrorctl/[0-9]* | tail -n 1)/restore.sh"',
-          );
-
-          assertExit(listed, 0);
-          assert.match(
-            listed.stdout,
-            new RegExp(`^0001-\\S+ .*${chosen.id}`, "m"),
-          );
-          assert.match(listed.stdout, /^0002-\S+ .*official/m);
-          assertExit(restored, 0);
-          assert.equal(afterRestore, original);
-          assert.equal(await snapshot(container, "/etc/apt"), original);
-        }),
-    );
-
-    void test(
-      `${run.label}: restore returns the source files to their original bytes`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, "/etc/apt");
-
-          assertExit(
-            await mirrorctl(container, `apply --mirror ${LIVE_MIRROR} --yes`),
-            0,
-          );
-
-          const restored = await mirrorctl(container, "restore --yes");
-
-          assertExit(restored, 0);
-          assert.equal(await snapshot(container, "/etc/apt"), original);
         }),
     );
   }
@@ -261,13 +202,19 @@ const debian13 = await runsFor("debian", ["debian-13"]);
 
 void describe("mirror speed", { concurrency: concurrency() }, () => {
   for (const run of debian13) {
-    for (const tool of ["curl", "wget"]) {
+    // The image has both tools, of which mirrorctl takes curl.
+    const downloadTools = [
+      { tool: "curl", setup: ":" },
+      { tool: "wget", setup: WITHOUT_CURL },
+    ];
+
+    for (const { tool, setup } of downloadTools) {
       void test(
         `${run.label}: test measures speed and age with ${tool}`,
         { skip: run.skip },
         () =>
           withContainer(run, async (container) => {
-            await container.mustSh(`apt-get install -y -qq ${tool}`);
+            await container.mustSh(setup);
 
             const result = await mirrorctl(container, "test --country TW");
 
@@ -349,63 +296,6 @@ const PRESERVE = "/etc/cloud/cloud.cfg.d/99-mirrorctl-preserve-apt.cfg";
 
 void describe("apt on a terminal", { concurrency: concurrency() }, () => {
   for (const run of debian13) {
-    void test(
-      `${run.label}: declining the change leaves the system alone`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const original = await snapshot(container, "/etc/apt");
-
-          const result = await mirrorctlOnTerminal(
-            container,
-            `apply --mirror ${LIVE_MIRROR}`,
-            "n",
-          );
-
-          assertExit(result, 0);
-          assert.match(result.stdout, /Apply these changes\? \[y\/N\]/);
-          assert.match(result.stdout, /Nothing was changed/);
-          assert.equal(await snapshot(container, "/etc/apt"), original);
-        }),
-    );
-
-    void test(
-      `${run.label}: the menu switches to the chosen mirror`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const session = await runOnTerminal(
-            container,
-            "TZ=Asia/Hong_Kong bash /mirrorctl/mirrorctl.sh",
-            [
-              { see: MAIN_MENU, type: "2" },
-              {
-                see: /› Choose a mirror[\s\S]*, answered in/,
-                type: KEYS.enter,
-              },
-              { see: REVIEW, type: KEYS.enter },
-              { see: /✓ Switched to[\s\S]*Enter quit/, type: KEYS.enter },
-            ],
-          );
-
-          assert.equal(session.code, 0, session.screen);
-          // Below the list, the interface names the mirror under the cursor.
-          // Which one answers first depends on the network.
-          const chosen = /(https:\/\/\S+) +id [a-z0-9-]+, answered/.exec(
-            lastFrame(session, MIRROR_LIST),
-          );
-
-          assert.ok(chosen, session.screen);
-          const [, url = ""] = chosen;
-
-          assert.match(session.screen, /Switched to \S/);
-          assert.ok(
-            (await activeSources(container)).includes(`${url}/debian`),
-            `the sources do not name ${url}`,
-          );
-        }),
-    );
-
     void test(
       `${run.label}: cloud-init keeps the sources only when the user agrees`,
       { skip: run.skip },

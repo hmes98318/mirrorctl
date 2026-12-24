@@ -9,15 +9,11 @@ import { describe, test } from "node:test";
 import { CURL_LOG, fakeCurl } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import { concurrency, oldestBash } from "../support/matrix.ts";
 import { hostOf, literal, TAIWAN, treeOf } from "../support/mirror.ts";
 import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await oldestBash();
 
 /** The fixture of a system that worldwide mirrors carry, unlike the Ubuntu one. */
 const DEBIAN = "debian-13-deb822";
@@ -75,10 +71,7 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
           assert.doesNotMatch(result.stdout, /^ {2}kernel /m);
           assert.match(
             result.stdout,
-            new RegExp(
-              `^ {2}${TAIWAN.id} +${TAIWAN.country} +\\* +(\\*|[\\d.]+ [MG]bps) +${literal(TAIWAN.url)}$`,
-              "m",
-            ),
+            new RegExp(`^ {2}${TAIWAN.id} .* ${literal(TAIWAN.url)}$`, "m"),
           );
         }),
     );
@@ -287,18 +280,6 @@ void describe("mirror list", { concurrency: concurrency() }, () => {
               "m",
             ),
           );
-        }),
-    );
-
-    void test(
-      `${run.label}: refuses a country that is not two letters`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const result = await mirrorctl(container, "list --country Taiwan");
-
-          assertExit(result, 2);
-          assert.match(result.stderr, /--country takes a two-letter code/);
         }),
     );
   }

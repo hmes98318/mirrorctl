@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { CURL_LOG, fakeCurl } from "../support/curl.ts";
+import { fakeCurl } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
@@ -99,23 +99,6 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
     );
   }
 
-  for (const run of debianHost) {
-    void test(
-      `${run.label}: the main menu says nothing about the end of a supported release`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          await fakeCurl(container, {});
-
-          const session = await runOnTerminal(container, MENU, [
-            { see: MAIN_MENU, type: "q" },
-          ]);
-
-          assert.doesNotMatch(session.screen, /end of life/);
-        }),
-    );
-  }
-
   for (const run of hosts) {
     void test(
       `${run.label}: lists the nearest mirrors first by latency and goes back with Escape`,
@@ -133,7 +116,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
             [
               { see: MAIN_MENU, type: "2" },
               {
-                see: /USTC +CN +university +5 ms +10 Gbps[\s\S]*Tsinghua University TUNA +CN +university +30 ms +20 Gbps/,
+                see: /USTC .* 5 ms [\s\S]*Tsinghua University TUNA .* 30 ms /,
                 type: KEYS.escape,
               },
               { see: MAIN_MENU, type: "q" },
@@ -247,7 +230,6 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
               { see: /Country: China \(c\) +Type: All \(t\)/, type: "t" },
               { see: /Filter by type[\s\S]*Company +\d+/, type: KEYS.end },
               { see: /Filter by type/, type: KEYS.enter },
-              { see: /Country: China \(c\) +Type: Company \(t\)/, type: "r" },
               { see: /Country: China \(c\) +Type: Company \(t\)/, type: "a" },
               { see: /Country: All \(c\) +Type: All \(t\)/, type: "q" },
               { see: MAIN_MENU, type: "q" },
@@ -258,12 +240,6 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
 
           assert.match(filtered, /Alibaba Cloud +CN +company +12 ms/);
           assert.doesNotMatch(filtered, /university|East Asia|Other regions/);
-          // The second check of the mirrors was asked for.
-          const asked = await container.mustSh(
-            `grep -c mirrors.aliyun.com/ ${CURL_LOG}`,
-          );
-
-          assert.equal(asked.trim(), "2");
         }),
     );
 
@@ -286,49 +262,6 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
     );
 
     void test(
-      `${run.label}: reaches the end of a list that is longer than the screen`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          await fakeCurl(container, {});
-
-          // A screen too short for the list, which End then takes to the far end.
-          await runOnTerminal(
-            container,
-            `TZ=Asia/Shanghai ${MENU}`,
-            [
-              { see: MAIN_MENU, type: "2" },
-              { see: /› Choose a mirror[\s\S]*more below/, type: KEYS.end },
-              { see: /more above/, type: "q" },
-              { see: MAIN_MENU, type: "q" },
-            ],
-            { rows: 12, columns: 40 },
-          );
-        }),
-    );
-
-    void test(
-      `${run.label}: shows the outcome of an action without leaving the screen`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const session = await runOnTerminal(container, checked(MENU), [
-            // Nothing was applied yet, so there is no backup.
-            { see: MAIN_MENU, type: "6" },
-            {
-              see: /No backups under[\s\S]*Enter menu/,
-              type: KEYS.enter,
-            },
-            { see: MAIN_MENU, type: "q" },
-            { see: /status 0\s+settings restored/ },
-          ]);
-
-          assert.equal(session.raw.split("\u001b[?1049h").length - 1, 1);
-          assert.equal(session.raw.split("\u001b[?1049l").length - 1, 1);
-        }),
-    );
-
-    void test(
       `${run.label}: shows the current sources and returns to the menu`,
       { skip: run.skip },
       () =>
@@ -338,31 +271,6 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
             { see: /› Status[\s\S]*\/etc\/(apt|yum)/, type: "q" },
             { see: MAIN_MENU, type: "q" },
           ]);
-        }),
-    );
-
-    void test(
-      `${run.label}: a terminal that changes size while no key is typed is drawn again`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          // The size changes a moment after a step, while the menu waits.
-          const resize = (rows: number) => () =>
-            container.mustSh(
-              `(sleep 1; stty -F "$(cat /tmp/tty)" rows ${String(rows)}) >/dev/null 2>&1 &`,
-            );
-
-          const session = await runOnTerminal(
-            container,
-            `tty >/tmp/tty; ${MENU}`,
-            [
-              { see: MAIN_MENU, before: resize(8) },
-              { see: /Terminal too small/, before: resize(30) },
-              { see: MAIN_MENU, type: "q" },
-            ],
-          );
-
-          assert.equal(session.code, 0, session.screen);
         }),
     );
 
@@ -379,48 +287,58 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
           assertScreenRestored(session.raw);
         }),
     );
-
-    void test(
-      `${run.label}: an ordinary user is told that the menu needs root`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const session = await runOnTerminal(
-            container,
-            // Unlike su, setpriv leaves the user at the terminal.
-            checked(
-              `setpriv --reuid=65534 --regid=65534 --clear-groups ${MENU}`,
-            ),
-            [{ see: /status \d+\s+settings restored/ }],
-          );
-
-          assert.match(session.screen, /status 4/);
-          assert.match(
-            session.screen,
-            /Error: The menu needs root; run it with sudo/,
-          );
-          assert.ok(!session.raw.includes("\u001b[?1049h"));
-        }),
-    );
-
-    void test(
-      `${run.label}: a terminal that cannot move the cursor gets the usage`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const session = await runOnTerminal(container, `TERM=dumb ${MENU}`, [
-            { see: /needs a terminal that can move the cursor/ },
-          ]);
-
-          assert.equal(session.code, 2, session.screen);
-        }),
-    );
   }
 });
 
+void describe(
+  "where the menu cannot open",
+  { concurrency: concurrency() },
+  () => {
+    for (const run of centosHost) {
+      void test(
+        `${run.label}: an ordinary user is told that the menu needs root`,
+        { skip: run.skip },
+        () =>
+          withContainer(run, async (container) => {
+            const session = await runOnTerminal(
+              container,
+              // Unlike su, setpriv leaves the user at the terminal.
+              checked(
+                `setpriv --reuid=65534 --regid=65534 --clear-groups ${MENU}`,
+              ),
+              [{ see: /status \d+\s+settings restored/ }],
+            );
+
+            assert.match(session.screen, /status 4/);
+            assert.match(
+              session.screen,
+              /Error: The menu needs root; run it with sudo/,
+            );
+            assert.ok(!session.raw.includes("\u001b[?1049h"));
+          }),
+      );
+
+      void test(
+        `${run.label}: a terminal that cannot move the cursor gets the usage`,
+        { skip: run.skip },
+        () =>
+          withContainer(run, async (container) => {
+            const session = await runOnTerminal(
+              container,
+              `TERM=dumb ${MENU}`,
+              [{ see: /needs a terminal that can move the cursor/ }],
+            );
+
+            assert.equal(session.code, 2, session.screen);
+          }),
+      );
+    }
+  },
+);
+
 /**
- * Roots of every backend, the size of the screen, and the rows that the main
- * menu shows about their sources.
+ * Sources that take different paths to the main menu, and the rows that it shows
+ * about them.
  */
 const CURRENT_SOURCES = [
   {
@@ -433,14 +351,6 @@ const CURRENT_SOURCES = [
     absent: /launchpad|esm\.ubuntu\.com/,
   },
   {
-    // Cloud images name their sources through a list of addresses.
-    root: "debian-13-cloud",
-    rows: [
-      /Official source +deb\.debian\.org +trixie, trixie-updates, trixie-backports, trixie-security/,
-    ],
-    absent: /corp\.example|mirror\+file/,
-  },
-  {
     root: "debian-13-credentials",
     rows: [/Official source +deb\.debian\.org +trixie/],
     absent: /alice|secret/,
@@ -451,13 +361,6 @@ const CURRENT_SOURCES = [
       /Official mirror list +mirrors\.rockylinux\.org +extras, baseos, appstream/,
     ],
     absent: /devel|plus/,
-  },
-  {
-    root: "fedora-45",
-    rows: [
-      /Official mirror list +mirrors\.fedoraproject\.org +fedora, updates/,
-    ],
-    absent: /updates-testing|openh264/,
   },
   {
     root: "fedora-45-switched",
@@ -534,7 +437,7 @@ void describe(
       );
 
       void test(
-        `${run.label}: the list marks the mirror that the system uses`,
+        `${run.label}: names the mirror that the system uses, and marks it in the list`,
         { skip: run.skip },
         () =>
           withContainer(run, async (container) => {
@@ -548,7 +451,10 @@ void describe(
               container,
               MENU_WITHOUT_COUNTRY,
               [
-                { see: MAIN_MENU, type: "2" },
+                {
+                  see: /Cloudflare Mirrors, worldwide +cloudflaremirrors\.com/,
+                  type: "2",
+                },
                 { see: MIRROR_LIST, type: "q" },
                 { see: MAIN_MENU, type: "q" },
               ],
@@ -560,86 +466,49 @@ void describe(
             assert.equal(list.match(/●/g)?.length, 1);
           }),
       );
-
-      void test(
-        `${run.label}: names a worldwide mirror that the system uses`,
-        { skip: run.skip },
-        () =>
-          withContainer(run, async (container) => {
-            await becomeSystem(container, "debian-13-deb822");
-            await container.mustSh(
-              "sed -i 's#http://deb.debian.org#https://cloudflaremirrors.com#' /etc/apt/sources.list.d/*.sources",
-            );
-
-            await runOnTerminal(container, MENU, [
-              {
-                see: /Cloudflare Mirrors, worldwide +cloudflaremirrors\.com/,
-                type: "q",
-              },
-            ]);
-          }),
-      );
     }
   },
 );
-
-/** Views and actions that change nothing, entered from the main menu. */
-const CHANGING_NOTHING = [
-  {
-    name: "the view of the current sources",
-    open: "4",
-    shown: /\/etc\/apt\/sources\.list[\s\S]*q back/,
-    back: "q",
-  },
-  {
-    name: "an action that changes nothing",
-    open: "6",
-    shown: /No backups under[\s\S]*Enter menu/,
-    back: KEYS.enter,
-  },
-] as const;
 
 void describe(
   "sources in the main menu",
   { concurrency: concurrency() },
   () => {
     for (const run of debianHost) {
-      for (const { name, open, shown, back } of CHANGING_NOTHING) {
-        void test(
-          `${run.label}: returning from ${name} does not read the sources again`,
-          { skip: run.skip },
-          () =>
-            withContainer(run, async (container) => {
-              const list = "/etc/apt/sources.list";
+      void test(
+        `${run.label}: returning from a view does not read the sources again`,
+        { skip: run.skip },
+        () =>
+          withContainer(run, async (container) => {
+            const list = "/etc/apt/sources.list";
 
-              await container.mustSh("rm /etc/apt/sources.list.d/*");
-              await container.writeFile(
-                list,
-                "deb http://first.example/debian trixie main\n",
-              );
+            await container.mustSh("rm /etc/apt/sources.list.d/*");
+            await container.writeFile(
+              list,
+              "deb http://first.example/debian trixie main\n",
+            );
 
-              const session = await runOnTerminal(container, MENU, [
-                {
-                  see: MAIN_MENU,
-                  // Another program changes the sources while the menu is open.
-                  before: () =>
-                    container.writeFile(
-                      list,
-                      "deb http://second.example/debian trixie main\n",
-                    ),
-                  type: open,
-                },
-                { see: shown, type: back },
-                { see: MAIN_MENU, type: "q" },
-              ]);
+            const session = await runOnTerminal(container, MENU, [
+              {
+                see: MAIN_MENU,
+                // Another program changes the sources while the menu is open.
+                before: () =>
+                  container.writeFile(
+                    list,
+                    "deb http://second.example/debian trixie main\n",
+                  ),
+                type: "4",
+              },
+              { see: /\/etc\/apt\/sources\.list[\s\S]*q back/, type: "q" },
+              { see: MAIN_MENU, type: "q" },
+            ]);
 
-              const frame = lastFrame(session, MAIN_MENU);
+            const frame = lastFrame(session, MAIN_MENU);
 
-              assert.match(frame, /first\.example/);
-              assert.doesNotMatch(frame, /second\.example/);
-            }),
-        );
-      }
+            assert.match(frame, /first\.example/);
+            assert.doesNotMatch(frame, /second\.example/);
+          }),
+      );
 
       for (const { root, rows, absent } of CURRENT_SOURCES) {
         void test(

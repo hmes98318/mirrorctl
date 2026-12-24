@@ -1,20 +1,20 @@
 /**
- * Fixture seam for the way the script is delivered: downloaded and piped into
- * Bash, possibly cut off halfway.
+ * Fixture seam for the way the script is delivered and started: downloaded and
+ * piped into Bash, possibly cut off halfway, or run by another shell.
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import { withContainer } from "../support/docker.ts";
-import { concurrency, runsFor } from "../support/matrix.ts";
+import {
+  concurrency,
+  currentAndOldestBash,
+  runsFor,
+} from "../support/matrix.ts";
 import { assertExit, mirrorctl, snapshot } from "../support/mirrorctl.ts";
 import { MAIN_MENU, runOnTerminal } from "../support/terminal.ts";
 
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await currentAndOldestBash();
 
 void describe("piped script", { concurrency: concurrency() }, () => {
   for (const run of hosts) {
@@ -80,5 +80,39 @@ void describe("piped script", { concurrency: concurrency() }, () => {
           assert.equal(await snapshot(container, "/etc/apt"), original);
         }),
     );
+  }
+});
+
+void describe("started with sh", { concurrency: concurrency() }, async () => {
+  const shells = [
+    {
+      // The sh of Debian is dash, which cannot run the script.
+      runs: await runsFor("debian", ["debian-13"]),
+      name: "a shell that is not Bash is told how to run the script",
+      status: 3,
+      output: /needs Bash 4\.2 or later\. Run it with: bash mirrorctl\.sh$/m,
+    },
+    {
+      // The sh of CentOS is Bash, which starts in POSIX mode under that name.
+      runs: await runsFor("centos", ["centos-7"]),
+      name: "Bash under the name sh runs the script",
+      status: 0,
+      output: /^System: CentOS Linux 7/m,
+    },
+  ];
+
+  for (const { runs, name, status, output } of shells) {
+    for (const run of runs) {
+      void test(`${run.label}: ${name}`, { skip: run.skip }, () =>
+        withContainer(run, async (container) => {
+          const result = await container.sh(
+            "sh /mirrorctl/mirrorctl.sh status --root /roots/centos-7",
+          );
+
+          assertExit(result, status);
+          assert.match(result.stdout + result.stderr, output);
+        }),
+      );
+    }
   }
 });

@@ -12,11 +12,7 @@ import { assertExit, mirrorctl } from "../support/mirrorctl.ts";
 import { plannedContent, plannedFiles } from "../support/output.ts";
 
 // The fixtures describe other systems, so any release with Bash can read them.
-const hosts = [
-  ...(await runsFor("debian", ["debian-13"])),
-  // The oldest Bash among the supported releases.
-  ...(await runsFor("centos", ["centos-7"])),
-];
+const hosts = await runsFor("debian", ["debian-13"]);
 
 /** What a cloud image says about its apt sources, and what mirrorctl tells then. */
 const cloudInit = [
@@ -47,40 +43,6 @@ const cloudInit = [
 
 void describe("apt source files", { concurrency: concurrency() }, () => {
   for (const run of hosts) {
-    void test(
-      `${run.label}: switches back from a listed mirror whose archive directory has another name`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          await container.mustSh(
-            "cp -r /roots/ubuntu-24.04 /tmp/root && " +
-              "sed -i -E 's#^URIs: http://(archive|security)[.]ubuntu[.]com/ubuntu/#URIs: https://ftp.iij.ad.jp/pub/linux/ubuntu/archive/#' " +
-              "/tmp/root/etc/apt/sources.list.d/ubuntu.sources",
-          );
-
-          const result = await mirrorctl(
-            container,
-            "apply --root /tmp/root --mirror official --dry-run",
-          );
-
-          assertExit(result, 0);
-          const planned = plannedContent(
-            result.stdout,
-            "/etc/apt/sources.list.d/ubuntu.sources",
-          );
-
-          assert.doesNotMatch(planned, /iij/);
-          assert.match(
-            planned,
-            /^URIs: http:\/\/archive\.ubuntu\.com\/ubuntu\/?$/m,
-          );
-          assert.match(
-            planned,
-            /^URIs: http:\/\/security\.ubuntu\.com\/ubuntu\/?$/m,
-          );
-        }),
-    );
-
     void test(
       `${run.label}: a Debian installer layout keeps third-party and cdrom entries`,
       { skip: run.skip },
@@ -217,32 +179,6 @@ deb ${treeOf(FIXED, "debian")} bookworm-updates main
             `# Managed by mirrorctl, mirror: ${FIXED.id}
 deb ${treeOf(FIXED, "debian")} bookworm main
 deb ${treeOf(FIXED, "debian")} bookworm-updates main
-`,
-          );
-        }),
-    );
-
-    void test(
-      `${run.label}: --replace-url switches the entries that use the URL`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const result = await mirrorctl(
-            container,
-            `apply --root /roots/debian-12-corporate --mirror ${FIXED_MIRROR} --dry-run ` +
-              "--replace-url http://mirror.corp.example/debian " +
-              "--replace-url http://mirror.corp.example/security/",
-          );
-
-          assertExit(result, 0);
-          assert.equal(
-            plannedContent(result.stdout, "/etc/apt/sources.list"),
-            `# Managed by mirrorctl, mirror: ${FIXED.id}
-deb ${treeOf(FIXED, "debian")} bookworm main
-deb ${treeOf(FIXED, "debian-security")} bookworm-security main
-deb ${treeOf(FIXED, "debian")} bookworm-updates main
-
-deb http://mirror.corp.example/tools bookworm tools
 `,
           );
         }),
@@ -535,24 +471,6 @@ Components: main
     }
 
     void test(
-      `${run.label}: a custom mirror URL replaces the primary tree as it is written`,
-      { skip: run.skip },
-      () =>
-        withContainer(run, async (container) => {
-          const result = await mirrorctl(
-            container,
-            "apply --root /roots/debian-12-installer --mirror http://mirror.example/pub/deb/ --dry-run",
-          );
-
-          assertExit(result, 0);
-          assert.match(
-            plannedContent(result.stdout, "/etc/apt/sources.list"),
-            /^deb http:\/\/mirror\.example\/pub\/deb bookworm main non-free-firmware$/m,
-          );
-        }),
-    );
-
-    void test(
       `${run.label}: a custom mirror URL leaves the other Ubuntu tree official`,
       { skip: run.skip },
       () =>
@@ -595,7 +513,7 @@ Components: main
         security: "http://sec.example/updates",
       },
       {
-        args: "--mirror http://mirror.example/pub/debian",
+        args: "--mirror http://mirror.example/pub/debian/",
         security: "http://deb.debian.org/debian-security",
       },
       {
@@ -627,6 +545,8 @@ Components: main
               ),
               sources,
             );
+            // A custom URL is written as it is, without its closing slash.
+            assert.doesNotMatch(sources, /^deb(?:-src)? http\S*\/ bookworm/m);
           }),
       );
     }
