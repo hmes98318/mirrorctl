@@ -159,7 +159,7 @@ flow_choose_mirror() {
   survey_select near
   survey_without_china
 
-  _MC_LATENCY_WAIT=$_MC_AUTO_LATENCY_WAIT
+  _MC_LATENCY_WAIT=$_MC_SURVEY_LATENCY_WAIT
   survey_queue
   _MC_LATENCY_WAIT=''
 

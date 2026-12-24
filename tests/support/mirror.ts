@@ -50,6 +50,13 @@ export const OTHER_ALPINE_MIRROR = "nycu";
 export const TAIWAN_MIRROR = "twds";
 
 /**
+ * Ids of mirrors in Australia, whose region the catalog lists after those of most
+ * other mirrors, for the test of the order in which the mirrors are asked. Every
+ * system of the matrix is served by at least one of them.
+ */
+export const AUSTRALIAN_MIRRORS = ["aarnet", "rackspace-au"] as const;
+
+/**
  * Id of a mirror in China, for the tests of what `--mirror auto` leaves out for a
  * system in Taiwan. It carries every tree that the tests of Debian need.
  */

@@ -10,7 +10,13 @@ import { CURL_LOG, fakeCurl } from "../support/curl.ts";
 import { withContainer } from "../support/docker.ts";
 import type { Container } from "../support/docker.ts";
 import { concurrency, runsFor } from "../support/matrix.ts";
-import { FIXED, hostOf, literal } from "../support/mirror.ts";
+import {
+  AUSTRALIAN_MIRRORS,
+  catalogMirror,
+  FIXED,
+  hostOf,
+  literal,
+} from "../support/mirror.ts";
 import {
   KEYS,
   lastFrame,
@@ -140,6 +146,76 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
             /China, from the time zone Asia\/Shanghai/,
           );
           assertScreenRestored(session.raw);
+        }),
+    );
+
+    void test(
+      `${run.label}: the list asks the nearest mirrors first and does not wait for slow ones`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          // Every other mirror keeps the check waiting longer than the test does,
+          // so the list has to appear before they answer, with the mirrors of the
+          // country among those that were asked at once.
+          const replies = Object.fromEntries(
+            AUSTRALIAN_MIRRORS.map((id) => [
+              hostOf(catalogMirror(id)),
+              { status: 200, milliseconds: 12 },
+            ]),
+          );
+
+          await fakeCurl(container, replies, { delaySeconds: 30 });
+
+          const session = await runOnTerminal(
+            container,
+            `TZ=Australia/Sydney ${MENU}`,
+            [
+              { see: MAIN_MENU, type: "2" },
+              { see: /(AARNet|Rackspace Sydney) +AU +\w+ +12 ms/, type: "q" },
+              { see: MAIN_MENU, type: "q" },
+            ],
+            { patience: 20 },
+          );
+
+          assert.match(lastFrame(session, MIRROR_LIST), /\d+ not checked/);
+        }),
+    );
+
+    void test(
+      `${run.label}: "r" checks the mirrors again and waits for every answer`,
+      { skip: run.skip },
+      () =>
+        withContainer(run, async (container) => {
+          await fakeCurl(container, {
+            "mirrors.ustc.edu.cn": { status: 200, milliseconds: 4.7 },
+            "mirrors.tuna.tsinghua.edu.cn": {
+              status: 200,
+              milliseconds: 30.2,
+              delaySeconds: 5,
+            },
+          });
+
+          const session = await runOnTerminal(
+            container,
+            `TZ=Asia/Shanghai ${MENU}`,
+            [
+              { see: MAIN_MENU, type: "2" },
+              {
+                see: /Tsinghua University TUNA +CN +university +\* +20 Gbps/,
+                type: "r",
+              },
+              {
+                see: /Tsinghua University TUNA +CN +university +30 ms/,
+                type: "q",
+              },
+              { see: MAIN_MENU, type: "q" },
+            ],
+          );
+
+          assert.doesNotMatch(
+            lastFrame(session, /TUNA +CN +university +30 ms/),
+            /not checked/,
+          );
         }),
     );
 

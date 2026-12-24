@@ -8,10 +8,23 @@ import type { Container } from "./docker.ts";
 export interface Reply {
   readonly status: number;
   readonly milliseconds: number;
+  /** Seconds that the answer is held back, for a host that is slow. */
+  readonly delaySeconds?: number;
+}
+
+/** How hosts that are not named behave; they never answer. */
+export interface Unnamed {
+  /** Seconds that pass before `curl` gives up on them. */
+  readonly delaySeconds?: number;
 }
 
 /** File in the container that collects the arguments of every call. */
 export const CURL_LOG = "/tmp/curl.log";
+
+/** The shell command that waits before a reply, empty when there is no delay. */
+function wait(seconds: number | undefined): string {
+  return seconds === undefined ? "" : `sleep ${String(seconds)}; `;
+}
 
 /**
  * Installs a `curl` that fills the `-w` format of each call with the reply of
@@ -22,11 +35,12 @@ export const CURL_LOG = "/tmp/curl.log";
 export async function fakeCurl(
   container: Container,
   replies: Readonly<Record<string, Reply>>,
+  unnamed: Unnamed = {},
 ): Promise<void> {
   const cases = Object.entries(replies).map(([host, reply]) => {
     const seconds = (reply.milliseconds / 1000).toFixed(6);
 
-    return `  ${host}) answer ${String(reply.status)} ${seconds} ;;`;
+    return `  ${host}) ${wait(reply.delaySeconds)}answer ${String(reply.status)} ${seconds} ;;`;
   });
 
   await container.writeFile(
@@ -50,7 +64,7 @@ export async function fakeCurl(
       "case $host in",
       ...cases,
       "  *)",
-      "    answer 000 0.000000",
+      `    ${wait(unnamed.delaySeconds)}answer 000 0.000000`,
       "    exit 7",
       "    ;;",
       "esac",

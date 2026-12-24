@@ -871,6 +871,8 @@ _MENU_ROW_LABELS=()
 _MENU_IN_USE=''
 # The bar that menu_bar made last.
 _MENU_BAR=''
+# "yes" once the mirror list has checked the mirrors in this run.
+_MENU_CHECKED=no
 
 # Sets _MENU_IN_USE from the hosts of _MENU_SOURCES.
 menu_read_in_use() {
@@ -913,7 +915,7 @@ menu_check_mirrors() {
 # Orders the mirrors that pass the filters, turns them into rows with headings,
 # and sets the texts above them.
 menu_mirror_entries() {
-  local i id group='' heading country='' kind=All total online=0 headline note
+  local i id group='' heading country='' kind=All total online=0 unchecked=0 headline note
 
   survey_supported
   total=${#_MC_SURVEY_IDS[@]}
@@ -943,12 +945,14 @@ menu_mirror_entries() {
     _MENU_ROW_LABELS+=("${_MC_MIRROR_NAME[$id]}")
     _LIST_ITEMS+=(1)
     [[ ${_MC_LATENCY[$id]:-} != 'online '* ]] || online=$((online + 1))
+    [[ -n ${_MC_LATENCY[$id]:-} ]] || unchecked=$((unchecked + 1))
   done
 
   headline='Choose a mirror'
   [[ -z $_MENU_FILTER_KIND ]] || kind=$(menu_kind_label "$_MENU_FILTER_KIND")
   printf -v note 'Country: %s (c)   Type: %s (t)   %d of %d shown, %d online' \
     "${country:-All}" "$kind" ${#_MC_SURVEY_IDS[@]} "$total" "$online"
+  ((unchecked == 0)) || note+=", $unchecked not checked"
   menu_heading "$headline" "$note"
 }
 
@@ -1034,7 +1038,16 @@ menu_switch() {
   fi
 
   menu_read_in_use
-  menu_check_mirrors
+
+  # The first visit lists the mirrors without waiting for the slow ones, and later
+  # visits show what it found. "r" asks every mirror again and waits for all.
+  if [[ $_MENU_CHECKED == no ]]; then
+    _MC_LATENCY_WAIT=$_MC_SURVEY_LATENCY_WAIT
+    menu_check_mirrors
+    _MC_LATENCY_WAIT=''
+    _MENU_CHECKED=yes
+  fi
+
   _MENU_FILTER_COUNTRY=''
   _MENU_FILTER_KIND=''
   _LIST_CURSOR=0

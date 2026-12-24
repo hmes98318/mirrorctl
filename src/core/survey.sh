@@ -10,11 +10,12 @@ _MC_SURVEY_PARALLEL=4
 _MC_SURVEY_MEASURED=12
 
 # Seconds that a round of measurements of --mirror auto runs, at least, before it
-# stops starting batches once a current mirror has been measured. The first check
-# of latency of --mirror auto waits for the mirrors that have not answered in the
-# same way, for _MC_AUTO_LATENCY_WAIT seconds.
+# stops starting batches once a current mirror has been measured.
 _MC_AUTO_SPEED_WAIT=5
-_MC_AUTO_LATENCY_WAIT=2
+# Seconds after which a check of latency that someone is waiting on, the first one
+# of --mirror auto and of the mirror list, stops waiting for slow mirrors once one
+# has answered.
+_MC_SURVEY_LATENCY_WAIT=2
 # Seconds that each download of that measurement may take.
 _MC_AUTO_DOWNLOAD_LIMIT=5
 
@@ -176,15 +177,24 @@ survey_without_china() {
 }
 
 # survey_check PROGRESS: asks every chosen mirror for the release file of this
-# system; PROGRESS is as for latency_measure.
+# system, those near the user first: a check that stops waiting has their answers
+# by then. PROGRESS is as for latency_measure.
 survey_check() {
   local id key release
-  local -a queue=()
+  local -a queue=() by_tier=() nearest=()
 
   key=$(backend mirror_key)
   release=$(backend speed_release)
 
   for id in ${_MC_SURVEY_IDS[@]+"${_MC_SURVEY_IDS[@]}"}; do
+    survey_tier "$id"
+    by_tier[_MC_SURVEY_TIER]+=" $id"
+  done
+
+  # An id holds no space, so the groups split back into the ids.
+  read -r -a nearest <<<"${by_tier[*]-}"
+
+  for id in ${nearest[@]+"${nearest[@]}"}; do
     queue+=("$id" "$(mirror_tree_url "$id" "$key")/$release")
   done
 
