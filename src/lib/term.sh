@@ -28,6 +28,8 @@ _TERM_S_FAIR=''
 _TERM_S_BAD=''
 _TERM_S_KEY=''
 _TERM_S_OFF=''
+# "yes" when the last wait for a key ended with one.
+_TERM_KEY_RECENT=no
 # Succeeds when the terminal can move the cursor.
 term_supported() {
   [[ -n ${TERM:-} && $TERM != dumb ]] && command -v stty >/dev/null 2>&1
@@ -116,20 +118,31 @@ term_drain() {
   done
 }
 
-# Waits up to a second for a key and sets _TERM_KEY; fails when none arrived.
+# Waits about a second for a key and sets _TERM_KEY; fails when none arrived.
 term_read_key() {
-  local key='' moment
+  local key='' moment pause=0.05 moments=20
 
   _TERM_KEY=''
+
+  # Keys tend to follow keys. For the second after one, the terminal is looked at
+  # every 10 ms, as waiting longer is felt while moving through a list; an idle
+  # screen wakes up less often.
+  [[ $_TERM_KEY_RECENT == no ]] || pause=0.01 moments=100
 
   # Bash loses a key that arrives just as the time limit of a read ends. So the
   # terminal is only watched meanwhile, which takes nothing from it, and read
   # without a limit once something is there.
-  for ((moment = 0; moment < 20; moment++)); do
+  for ((moment = 0; moment < moments; moment++)); do
     ! read -r -t 0 -u 3 || break
-    read -r -t 0.05 -u 4 || true
+    read -r -t "$pause" -u 4 || true
   done
-  ((moment < 20)) || return 1
+
+  if ((moment == moments)); then
+    _TERM_KEY_RECENT=no
+    return 1
+  fi
+
+  _TERM_KEY_RECENT=yes
 
   if ! IFS= read -rsn1 -u 3 key; then
     _TERM_KEY=closed
