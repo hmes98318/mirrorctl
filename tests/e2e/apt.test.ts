@@ -378,7 +378,7 @@ void describe("apt on a terminal", { concurrency: concurrency() }, () => {
             container,
             "TZ=Asia/Hong_Kong bash /mirrorctl/mirrorctl.sh",
             [
-              { see: MAIN_MENU, type: "1" },
+              { see: MAIN_MENU, type: "2" },
               {
                 see: /› Choose a mirror[\s\S]*, answered in/,
                 type: KEYS.enter,

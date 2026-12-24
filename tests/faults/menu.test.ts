@@ -62,7 +62,7 @@ function menu(proxy: FakeMirror, zone = "Asia/Hong_Kong"): string {
 
 /** Steps from the main menu to the review of a switch to the first mirror. */
 const TO_THE_MIRRORS: readonly Step[] = [
-  { see: MAIN_MENU, type: "1" },
+  { see: MAIN_MENU, type: "2" },
   {
     see: /› Choose a mirror[\s\S]*, (answered|lacks this release|not checked)/,
     type: KEYS.enter,
@@ -187,7 +187,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
             await standInApt(container);
 
             const session = await runOnTerminal(container, menu(proxy), [
-              { see: MAIN_MENU, type: "2" },
+              { see: MAIN_MENU, type: "1" },
               { see: REVIEW, type: KEYS.enter },
               { see: CHANGED, type: KEYS.enter },
               { see: /status \d+/ },
@@ -447,7 +447,7 @@ void describe("changes in the menu", { concurrency: concurrency() }, () => {
               container,
               menu(proxy),
               [
-                { see: MAIN_MENU, type: "2" },
+                { see: MAIN_MENU, type: "1" },
                 { see: REVIEW, type: KEYS.enter },
                 { see: CHANGED, type: KEYS.enter },
                 { see: /status \d+/ },

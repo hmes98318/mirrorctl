@@ -34,11 +34,11 @@ _MENU_FILTER_COUNTRY=''
 _MENU_FILTER_KIND=''
 
 # The main menu: an action, its name, and what it does for each row.
-_MENU_ACTIONS=(switch auto official status test restore)
-_MENU_LABELS=(Switch Auto Official Status Test Restore)
+_MENU_ACTIONS=(auto switch official status test restore)
+_MENU_LABELS=(Auto Switch Official Status Test Restore)
 _MENU_ABOUT=(
-  'Choose a mirror from the list'
   'Switch to the fastest up-to-date mirror'
+  'Choose a mirror from the list'
   'Go back to the official sources'
   'Show every repository and its source'
   'Measure mirror speed and freshness'

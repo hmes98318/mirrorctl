@@ -142,7 +142,7 @@ void describe("apk menu", { concurrency: concurrency() }, () => {
             container,
             "TZ=Asia/Hong_Kong bash /mirrorctl/mirrorctl.sh",
             [
-              { see: MAIN_MENU, type: "1" },
+              { see: MAIN_MENU, type: "2" },
               {
                 see: new RegExp(`› Choose a mirror[\\s\\S]*id ${HONG_KONG}`),
                 type: KEYS.enter,

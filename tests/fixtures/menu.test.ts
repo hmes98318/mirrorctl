@@ -125,7 +125,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
             container,
             checked(`TZ=Asia/Shanghai ${MENU}`),
             [
-              { see: MAIN_MENU, type: "1" },
+              { see: MAIN_MENU, type: "2" },
               {
                 see: /USTC +CN +university +5 ms +10 Gbps[\s\S]*Tsinghua University TUNA +CN +university +30 ms +20 Gbps/,
                 type: KEYS.escape,
@@ -156,7 +156,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
             container,
             `TZ=Asia/Shanghai ${MENU}`,
             [
-              { see: MAIN_MENU, type: "1" },
+              { see: MAIN_MENU, type: "2" },
               {
                 see: /Country: All \(c\) +Type: All \(t\)[\s\S]*\n? *China/,
                 type: KEYS.end,
@@ -199,7 +199,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
           await fakeCurl(container, {});
 
           await runOnTerminal(container, MENU_WITHOUT_COUNTRY, [
-            { see: /Location unknown/, type: "1" },
+            { see: /Location unknown/, type: "2" },
             {
               see: /› Choose a mirror[\s\S]*Country: All \(c\)[\s\S]*East Asia/,
               type: "q",
@@ -221,7 +221,7 @@ void describe("full-screen menu", { concurrency: concurrency() }, () => {
             container,
             `TZ=Asia/Shanghai ${MENU}`,
             [
-              { see: MAIN_MENU, type: "1" },
+              { see: MAIN_MENU, type: "2" },
               { see: /› Choose a mirror[\s\S]*more below/, type: KEYS.end },
               { see: /more above/, type: "q" },
               { see: MAIN_MENU, type: "q" },
@@ -436,7 +436,7 @@ void describe(
               container,
               MENU_WITHOUT_COUNTRY,
               [
-                { see: /Location unknown/, type: "1" },
+                { see: /Location unknown/, type: "2" },
                 { see: MIRROR_LIST, type: "c" },
                 {
                   see: /Filter by country[\s\S]*Worldwide +-- +\d+/,
@@ -472,7 +472,7 @@ void describe(
               container,
               MENU_WITHOUT_COUNTRY,
               [
-                { see: MAIN_MENU, type: "1" },
+                { see: MAIN_MENU, type: "2" },
                 { see: MIRROR_LIST, type: "q" },
                 { see: MAIN_MENU, type: "q" },
               ],
