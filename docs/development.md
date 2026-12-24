@@ -78,7 +78,7 @@ npm run build
 
 `shfmt -w .` 與 `npm run format` 會修改檔案，`shfmt -d .`、ShellCheck 與 `npm run verify` 只做檢查。
 
-提交訊息依 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)，以英文撰寫，一個提交只包含一個邏輯變更。推送與 Pull Request 由 GitHub Actions 執行相同的檢查與容器測試（[測試](architecture.md#15-測試)）。
+提交訊息依 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)，以英文撰寫，一個提交只包含一個邏輯變更。推送與來自 fork 的 Pull Request 由 GitHub Actions 執行相同的檢查與容器測試（[測試](architecture.md#15-測試)）。
 
 本專案採 [MIT 授權](../LICENSE)，不可複製 GPL 授權專案的程式碼。
 
