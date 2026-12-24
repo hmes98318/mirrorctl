@@ -173,8 +173,10 @@ list_draw() {
     "$renderer" "$i"
     if ((i == _LIST_CURSOR)); then
       # The chosen row keeps its colors. Its other text takes the style of the
-      # selection, and nothing in it stays dim.
-      row=${_ROW_STYLED//"$_TERM_S_DIM"/}
+      # selection, and nothing in it stays dim. Keys have that style already, and
+      # setting it twice in a row makes some terminals show part of the code.
+      row=${_ROW_STYLED//"$_TERM_S_KEY"/}
+      row=${row//"$_TERM_S_DIM"/}
       row=${row//"$_TERM_S_OFF"/$_TERM_S_OFF$_TERM_S_SELECTED}
       term_row " $_TERM_S_KEY$_MC_G_CURSOR$_TERM_S_OFF $_TERM_S_SELECTED$row$_TERM_S_OFF"
     else
