@@ -14,6 +14,8 @@ declare -gA _MC_MIRROR_NAME=()
 declare -gA _MC_MIRROR_URL=()
 # Bandwidth in Mbit/s that the mirror lists report; empty when none does.
 declare -gA _MC_MIRROR_BANDWIDTH=()
+# The bandwidth that mirror_bandwidth wrote out last.
+_MC_MIRROR_BANDWIDTH_LABEL=''
 declare -gA _MC_MIRROR_HOST=()
 declare -gA _MC_MIRROR_PATHS=()
 # Every host of the catalog, for looking one up.
@@ -55,23 +57,23 @@ mirror_tree_url() {
   printf '%s/%s' "${_MC_MIRROR_URL[$1]}" "$path"
 }
 
-# mirror_bandwidth ID: prints the bandwidth of a mirror for people, "*" when it
-# is unknown.
+# mirror_bandwidth ID: sets _MC_MIRROR_BANDWIDTH_LABEL to the bandwidth of a
+# mirror for people, "*" when it is unknown.
 mirror_bandwidth() {
   local mbits=${_MC_MIRROR_BANDWIDTH[$1]} tenths
 
   if [[ -z $mbits ]]; then
-    printf '*'
+    _MC_MIRROR_BANDWIDTH_LABEL='*'
   elif ((mbits < 1000)); then
-    printf '%d Mbps' "$mbits"
+    _MC_MIRROR_BANDWIDTH_LABEL="$mbits Mbps"
   else
     tenths=$(((mbits + 50) / 100))
 
     # A decimal only below ten gigabits, where it tells mirrors apart.
     if ((tenths < 100 && tenths % 10 != 0)); then
-      printf '%d.%d Gbps' $((tenths / 10)) $((tenths % 10))
+      _MC_MIRROR_BANDWIDTH_LABEL="$((tenths / 10)).$((tenths % 10)) Gbps"
     else
-      printf '%d Gbps' $((tenths / 10))
+      _MC_MIRROR_BANDWIDTH_LABEL="$((tenths / 10)) Gbps"
     fi
   fi
 }

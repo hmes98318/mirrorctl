@@ -16,6 +16,8 @@ _SCREEN_HINTS=()
 _SCREEN_FOOTER_FOLLOWS=no
 # The key that ended the view.
 _SCREEN_KEY=''
+# What screen_header_rows counted last.
+_SCREEN_HEADER_ROWS=0
 
 # Smallest terminal that a view fits in.
 _SCREEN_MIN_ROWS=10
@@ -38,6 +40,8 @@ _PAGER_TOP=0
 _PAGER_LEFT=0
 _PAGER_FRAMED=no
 _PAGER_TEXT=''
+# What pager_height found last.
+_PAGER_HEIGHT=0
 
 # Starts a frame with the title line, the banner, and the note.
 screen_header() {
@@ -72,13 +76,11 @@ screen_header() {
   fi
 }
 
-# Prints how many rows screen_header takes.
+# Sets _SCREEN_HEADER_ROWS to the number of rows that screen_header takes.
 screen_header_rows() {
-  local rows=${#_SCREEN_BANNER[@]}
-
-  [[ -z $_SCREEN_TITLE ]] || rows=$((rows + 2))
-  [[ -z $_SCREEN_NOTE ]] || rows=$((rows + 1))
-  printf '%s' "$rows"
+  _SCREEN_HEADER_ROWS=${#_SCREEN_BANNER[@]}
+  [[ -z $_SCREEN_TITLE ]] || _SCREEN_HEADER_ROWS=$((_SCREEN_HEADER_ROWS + 2))
+  [[ -z $_SCREEN_NOTE ]] || _SCREEN_HEADER_ROWS=$((_SCREEN_HEADER_ROWS + 1))
 }
 
 # Adds the line of key hints. A line too long for the screen loses its
@@ -132,27 +134,18 @@ screen_wait() {
   done
 }
 
-# list_step FROM STEP: prints the next row that can be chosen, going from FROM in
-# the direction of STEP; fails when there is none.
-list_step() {
-  local i
-
-  for ((i = $1 + $2; i >= 0 && i < ${#_LIST_ITEMS[@]}; i += $2)); do
-    if ((_LIST_ITEMS[i])); then
-      printf '%s' "$i"
-      return 0
-    fi
-  done
-
-  return 1
-}
-
-# list_move STEP COUNT: moves the cursor COUNT times, as far as rows allow.
+# list_move STEP COUNT: moves the cursor COUNT times in the direction of STEP, to
+# the next row that can be chosen, for as long as there is one.
 list_move() {
-  local n next
+  local n i
+
   for ((n = 0; n < $2; n++)); do
-    next=$(list_step "$_LIST_CURSOR" "$1") || break
-    _LIST_CURSOR=$next
+    for ((i = _LIST_CURSOR + $1; i >= 0 && i < ${#_LIST_ITEMS[@]}; i += $1)); do
+      ((! _LIST_ITEMS[i])) || break
+    done
+
+    ((i >= 0 && i < ${#_LIST_ITEMS[@]})) || break
+    _LIST_CURSOR=$i
   done
 }
 
@@ -216,7 +209,8 @@ screen_list() {
 
     # Below the header come a row above the list, one below it, the detail of the
     # chosen row, and the key hints.
-    visible=$((_TERM_ROWS - $(screen_header_rows) - 3))
+    screen_header_rows
+    visible=$((_TERM_ROWS - _SCREEN_HEADER_ROWS - 3))
     [[ -z $2 ]] || visible=$((visible - 1))
     ((_LIST_CURSOR >= _LIST_TOP)) || _LIST_TOP=$_LIST_CURSOR
     ((_LIST_CURSOR < _LIST_TOP + visible)) || _LIST_TOP=$((_LIST_CURSOR - visible + 1))
@@ -271,13 +265,15 @@ screen_wrap() {
   _PAGER_LINES+=("$text")
 }
 
-# Prints how many of _PAGER_LINES fit on the screen: below the header come the
-# counter and the key hints, a frame, and a blank row after a note.
+# Sets _PAGER_HEIGHT to how many of _PAGER_LINES fit on the screen: below the
+# header come the counter and the key hints, a frame, and a blank row after a
+# note.
 pager_height() {
   local around=2
   [[ -z $_SCREEN_NOTE ]] || around=3
   [[ $_PAGER_FRAMED == no ]] || around=$((around + 1))
-  printf '%s' $((_TERM_ROWS - $(screen_header_rows) - around))
+  screen_header_rows
+  _PAGER_HEIGHT=$((_TERM_ROWS - _SCREEN_HEADER_ROWS - around))
 }
 
 # pager_line STYLE INDEX: sets _PAGER_TEXT to what can be shown of a line, from
@@ -322,7 +318,8 @@ pager_frame() {
 pager_draw() {
   local style=$1 visible i end counter total=${#_PAGER_LINES[@]}
 
-  visible=$(pager_height)
+  pager_height
+  visible=$_PAGER_HEIGHT
   ((_PAGER_TOP <= total - visible)) || _PAGER_TOP=$((total - visible))
   ((_PAGER_TOP >= 0)) || _PAGER_TOP=0
   end=$((_PAGER_TOP + visible < total ? _PAGER_TOP + visible : total))
@@ -372,7 +369,8 @@ screen_pager() {
   while true; do
     [[ -z $2 ]] || "$2"
     ! screen_fits || pager_draw "$1"
-    visible=$(pager_height)
+    pager_height
+    visible=$_PAGER_HEIGHT
     screen_wait
 
     case $_TERM_KEY in

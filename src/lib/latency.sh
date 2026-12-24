@@ -16,6 +16,9 @@ _MC_LATENCY_TOOL=''
 # Result by key: "online MICROSECONDS", "missing -", "http STATUS", "tls -",
 # "offline -", or "unknown -".
 declare -gA _MC_LATENCY=()
+# What latency_grade and latency_label made of the result given to them last.
+_MC_LATENCY_GRADE=''
+_MC_LATENCY_LABEL=''
 
 latency_init() {
   local version
@@ -214,41 +217,42 @@ latency_measure() {
   wait "$pid" 2>/dev/null || true
 }
 
-# latency_grade RESULT: prints how a result rates: "good" below 200 ms, "fair"
-# below 600 ms, "slow" above, "bad" for a mirror that cannot be used, and "none"
-# when that is not known. A mirror that did not answer in time is not known to be
-# down, so it does not rate as bad.
+# latency_grade RESULT: sets _MC_LATENCY_GRADE to how a result rates: "good"
+# below 200 ms, "fair" below 600 ms, "slow" above, "bad" for a mirror that cannot
+# be used, and "none" when that is not known. A mirror that did not answer in
+# time is not known to be down, so it does not rate as bad.
 latency_grade() {
   case ${1%% *} in
     online)
       if ((${1#* } < 200000)); then
-        printf good
+        _MC_LATENCY_GRADE=good
       elif ((${1#* } < 600000)); then
-        printf fair
+        _MC_LATENCY_GRADE=fair
       else
-        printf slow
+        _MC_LATENCY_GRADE=slow
       fi
       ;;
-    missing | http | tls) printf bad ;;
-    *) printf none ;;
+    missing | http | tls) _MC_LATENCY_GRADE=bad ;;
+    *) _MC_LATENCY_GRADE=none ;;
   esac
 }
 
-# latency_label RESULT: prints a result for people, "*" when nothing is known or
-# the mirror did not answer in time.
+# latency_label RESULT: sets _MC_LATENCY_LABEL to a result for people, "*" when
+# nothing is known or the mirror did not answer in time.
 latency_label() {
   local state=${1%% *} value=${1#* }
+
   case $state in
     online)
       if ((value < 1000)); then
-        printf '<1 ms'
+        _MC_LATENCY_LABEL='<1 ms'
       else
-        printf '%d ms' $(((value + 500) / 1000))
+        _MC_LATENCY_LABEL="$(((value + 500) / 1000)) ms"
       fi
       ;;
-    missing) printf missing ;;
-    http) printf 'HTTP %s' "$value" ;;
-    tls) printf 'TLS error' ;;
-    *) printf '*' ;;
+    missing) _MC_LATENCY_LABEL=missing ;;
+    http) _MC_LATENCY_LABEL="HTTP $value" ;;
+    tls) _MC_LATENCY_LABEL='TLS error' ;;
+    *) _MC_LATENCY_LABEL='*' ;;
   esac
 }

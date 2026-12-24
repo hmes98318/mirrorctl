@@ -159,6 +159,8 @@ report_print() {
 _MC_CHANGE_NAMES=()
 _MC_CHANGE_FROM=()
 _MC_CHANGE_TO=()
+# The lines that report_change_lines made last.
+_MC_CHANGE_LINES=()
 
 # report_changes BEFORE AFTER: groups the repositories of AFTER by the hosts that
 # they come from and go to. Both are lines as "backend current" prints them: a
@@ -195,11 +197,11 @@ report_changes() {
   done <<<"$2"
 }
 
-# report_change_lines FORM [WIDTH]: prints a line for each group of changes. FORM
+# report_change_lines FORM [WIDTH]: sets _MC_CHANGE_LINES to a line for each group of changes. FORM
 # "planned" names the old and the new host, and "applied" the new one. A line
 # longer than WIDTH, when given, loses names.
 report_change_lines() {
-  local form=$1 width=${2-0} i names from to gap note room
+  local form=$1 width=${2-0} i names from to gap note room line
   local names_width=0 from_width=0 to_width=0
 
   for ((i = 0; i < ${#_MC_CHANGE_TO[@]}; i++)); do
@@ -219,6 +221,7 @@ report_change_lines() {
     ((names_width <= room)) || names_width=$room
   fi
 
+  _MC_CHANGE_LINES=()
   for ((i = 0; i < ${#_MC_CHANGE_TO[@]}; i++)); do
     text_fit_list "${_MC_CHANGE_NAMES[i]}" "$names_width"
     term_fit "$_TEXT_FITTED" "$names_width"
@@ -235,16 +238,18 @@ report_change_lines() {
     if [[ $form == planned ]]; then
       term_fit "$from" "$from_width"
       if [[ -z $note ]]; then
-        printf '  %s  %s  %s  %s\n' "$names" "$_TERM_FIT" "$_MC_G_ARROW" "$to"
+        line="  $names  $_TERM_FIT  $_MC_G_ARROW  $to"
       else
         [[ $note == unchanged ]] || note='stays official'
-        printf '  %s  %s  %s  %s\n' "$names" "$_TERM_FIT" "$gap" "$note"
+        line="  $names  $_TERM_FIT  $gap  $note"
       fi
     elif [[ -z $note ]]; then
-      printf '  %s  %s\n' "$names" "$to"
+      line="  $names  $to"
     else
       term_fit "$to" "$to_width"
-      printf '  %s  %s  %s\n' "$names" "$_TERM_FIT" "$note"
+      line="  $names  $_TERM_FIT  $note"
     fi
+
+    _MC_CHANGE_LINES+=("$line")
   done
 }

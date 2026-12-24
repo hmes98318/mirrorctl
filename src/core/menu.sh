@@ -100,20 +100,11 @@ menu_read_sources() {
   [[ -z $output ]] || mapfile -t _MENU_SOURCES <<<"$output"
 }
 
-# The name in blocks above its reflection: the two rows of the letters and the
-# row that the mirror below them shows. "|" separates "mirror" from "ctl".
-tpl_menu_banner() {
-  cat <<'TPL'
-█▀▄▀█ █ █▀█ █▀█ █▀█ █▀█  |█▀▀ ▀█▀ █
-█ ▀ █ █ █▀▄ █▀▄ █▄█ █▀▄  |█▄▄  █  █▄▄
-█ ▄ █ █ █▄▀ █▄▀ █▀█ █▄▀  |█▀▀  █  █▀▀
-TPL
-}
-
 # Adds the name of the program to the banner, in large letters when the screen
 # has room for them, and on one row otherwise.
 menu_name_banner() {
   local line letters number=0 beside
+  local -a art=()
 
   _SCREEN_TITLE=''
   _SCREEN_CONTEXT=''
@@ -123,7 +114,15 @@ menu_name_banner() {
     return 0
   fi
 
-  while IFS= read -r line; do
+  # The name in blocks above its reflection: the two rows of the letters and the
+  # row that the mirror below them shows. "|" separates "mirror" from "ctl".
+  mapfile -t art <<'TPL'
+█▀▄▀█ █ █▀█ █▀█ █▀█ █▀█  |█▀▀ ▀█▀ █
+█ ▀ █ █ █▀▄ █▀▄ █▄█ █▀▄  |█▄▄  █  █▄▄
+█ ▄ █ █ █▄▀ █▄▀ █▀█ █▄▀  |█▀▀  █  █▀▀
+TPL
+
+  for line in "${art[@]}"; do
     number=$((number + 1))
     beside=''
 
@@ -146,7 +145,7 @@ menu_name_banner() {
     term_fit "${line#*|}" 11
     letters=" $_TERM_S_KEY${line%%|*}$_TERM_S_OFF$_TERM_S_BOLD$_TERM_FIT$_TERM_S_OFF"
     _SCREEN_BANNER+=("$letters${beside:+   $_TERM_S_DIM$beside$_TERM_S_OFF}")
-  done < <(tpl_menu_banner)
+  done
 
   _SCREEN_BANNER+=('')
 }
@@ -163,7 +162,8 @@ menu_main_banner() {
   if [[ -z $_MC_COUNTRY ]]; then
     place='Location unknown'
   else
-    place=$(location_country_name "$_MC_COUNTRY")
+    location_country_name "$_MC_COUNTRY"
+    place=$_MC_LOCATION_COUNTRY_NAME
     [[ -z $_MC_ZONE ]] || place+=' (from time zone)'
   fi
 
@@ -187,7 +187,8 @@ menu_sources_banner() {
 
   # Below the banner come the heading of the sources, the menu with a row above
   # and below it, and the key hints.
-  room=$((_TERM_ROWS - $(screen_header_rows) - 10))
+  screen_header_rows
+  room=$((_TERM_ROWS - _SCREEN_HEADER_ROWS - 10))
   ((room <= 6)) || room=6
 
   ((total > 0 && room > 0)) || return 0
@@ -591,7 +592,6 @@ menu_change_row() {
 # rather than the rows.
 menu_review_banner() {
   local files=${#_MC_PLAN_PATH[@]} noun='files' room i
-  local -a rows=()
 
   _SCREEN_BANNER=()
   menu_banner_row "$_MC_REVIEW_TITLE Nothing is written yet." "$_TERM_S_BOLD"
@@ -600,17 +600,16 @@ menu_review_banner() {
   # lines of the differences, and the key hints.
   room=$((_TERM_ROWS - 13))
   if ((room > 0)); then
-    ((${#_MC_CHANGE_TO[@]} == 0)) ||
-      mapfile -t rows < <(report_change_lines planned $((_TERM_COLS - 2)))
+    report_change_lines planned $((_TERM_COLS - 2))
     _SCREEN_BANNER+=('')
 
-    for ((i = 0; i < ${#rows[@]}; i++)); do
-      if ((${#rows[@]} > room && i == room - 1)); then
-        menu_banner_row "  +$((${#rows[@]} - i)) more" "$_TERM_S_DIM"
+    for ((i = 0; i < ${#_MC_CHANGE_LINES[@]}; i++)); do
+      if ((${#_MC_CHANGE_LINES[@]} > room && i == room - 1)); then
+        menu_banner_row "  +$((${#_MC_CHANGE_LINES[@]} - i)) more" "$_TERM_S_DIM"
         break
       fi
 
-      menu_change_row "${rows[i]}"
+      menu_change_row "${_MC_CHANGE_LINES[i]}"
     done
 
     ((files != 1)) || noun='file'
@@ -807,8 +806,8 @@ menu_choose_country() {
     done < <(
       for country in "${!mirrors_in[@]}"; do
         [[ ${_MC_REGION_OF[$country]:-} != "$region" ]] || {
-          label=$(location_country_name "$country")
-          printf '%s %s\n' "${label// /_}" "$country"
+          location_country_name "$country"
+          printf '%s %s\n' "${_MC_LOCATION_COUNTRY_NAME// /_}" "$country"
         }
       done | sort
     )
@@ -920,7 +919,10 @@ menu_mirror_entries() {
   total=${#_MC_SURVEY_IDS[@]}
   survey_filter "$_MENU_FILTER_COUNTRY" "$_MENU_FILTER_KIND"
   survey_sort
-  [[ -z $_MENU_FILTER_COUNTRY ]] || country=$(location_country_name "$_MENU_FILTER_COUNTRY")
+  if [[ -n $_MENU_FILTER_COUNTRY ]]; then
+    location_country_name "$_MENU_FILTER_COUNTRY"
+    country=$_MC_LOCATION_COUNTRY_NAME
+  fi
 
   _MENU_ROWS=()
   _MENU_ROW_LABELS=()
@@ -966,7 +968,8 @@ menu_mirror_row() {
 
   if ((_TERM_COLS >= 52)); then
     width=$((width - 10))
-    printf -v bandwidth '  %8s' "$(mirror_bandwidth "$id")"
+    mirror_bandwidth "$id"
+    printf -v bandwidth '  %8s' "$_MC_MIRROR_BANDWIDTH_LABEL"
   fi
 
   if ((_TERM_COLS >= 76)); then
@@ -980,7 +983,8 @@ menu_mirror_row() {
   name=$_TERM_FIT
 
   result=${_MC_LATENCY[$id]:-}
-  case $(latency_grade "$result") in
+  latency_grade "$result"
+  case $_MC_LATENCY_GRADE in
     good) style=$_TERM_S_GOOD ;;
     fair) style=$_TERM_S_FAIR ;;
     slow | bad) style=$_TERM_S_BAD ;;
@@ -992,7 +996,8 @@ menu_mirror_row() {
     mark_styled=$_TERM_S_KEY$mark$_TERM_S_OFF
   fi
 
-  printf -v label '%9s' "$(latency_label "$result")"
+  latency_label "$result"
+  printf -v label '%9s' "$_MC_LATENCY_LABEL"
   _ROW_STYLED="$mark_styled $name  $_TERM_S_DIM${_MC_MIRROR_COUNTRY[$id]}$_TERM_S_OFF$kind  $style$label$_TERM_S_OFF$_TERM_S_DIM$bandwidth$_TERM_S_OFF"
 }
 
@@ -1001,16 +1006,19 @@ menu_mirror_detail() {
 
   [[ -n $id ]] || return 0
 
+  latency_label "${_MC_LATENCY[$id]:-}"
+
   case ${_MC_LATENCY[$id]:-} in
-    'online '*) said="answered in $(latency_label "${_MC_LATENCY[$id]}")" ;;
+    'online '*) said="answered in $_MC_LATENCY_LABEL" ;;
     'missing '*) said='lacks this release' ;;
-    'http '*) said="answered $(latency_label "${_MC_LATENCY[$id]}")" ;;
+    'http '*) said="answered $_MC_LATENCY_LABEL" ;;
     'tls '*) said='failed the TLS handshake' ;;
     'offline '*) said='did not answer in time' ;;
     *) said='not checked' ;;
   esac
 
-  bandwidth=$(mirror_bandwidth "$id")
+  mirror_bandwidth "$id"
+  bandwidth=$_MC_MIRROR_BANDWIDTH_LABEL
   [[ $bandwidth != '*' ]] || bandwidth='not listed'
   _ROW_STYLED="$_TERM_S_KEY${_MC_MIRROR_URL[$id]}$_TERM_S_OFF  id $id, $said, bandwidth $bandwidth"
 }
@@ -1101,7 +1109,11 @@ menu_measured_row() {
 
   term_fit "$id" "$width"
   name=$_TERM_FIT
-  ((_MENU_SPEEDS[$1] == 0)) || speed=$(survey_speed "${_MENU_SPEEDS[$1]}")
+  if ((_MENU_SPEEDS[$1] != 0)); then
+    survey_speed "${_MENU_SPEEDS[$1]}"
+    speed=$_MC_SURVEY_SPEED
+  fi
+
   printf -v speed '%9s' "$speed"
 
   if ((_TERM_COLS >= 52)); then

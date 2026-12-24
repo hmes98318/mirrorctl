@@ -826,7 +826,8 @@ flowchart TD
 - 必要相依僅限 Bash、coreutils 等級的指令、`flock`，以及 `curl` 或 `wget`（見[環境檢查](#環境檢查)）。
 - **不依賴 `awk`、`diff`、`cmp`**：部分映像沒有（例如 Tumbleweed 缺 `awk`、`diff`，Leap 16 缺 `diff`、`cmp`，多數 RPM 系缺 `diff`）。解析用 Bash，比對用字串或 `sha256sum`，變更摘要自行產生。
 - Alpine 的工具是 BusyBox 版本，不使用 GNU 專屬參數。
-- 解析套件庫設定時逐行、逐區段呼叫的函式，用變數回傳結果，不用命令替換 `$(...)`：每次命令替換都建立一個子行程，解析整套 `.repo` 檔會累積成數百毫秒的停頓。
+- 解析套件庫設定時逐行、逐區段呼叫的函式，以及介面重繪畫面時呼叫的函式，用變數回傳結果，不用命令替換 `$(...)` 或行程替換 `<(...)`：兩者都建立子行程，解析整套 `.repo` 檔或每按一次鍵重畫幾十列時，會累積成上百毫秒的停頓。介面重畫一格畫面不建立任何子行程。
+- 在內嵌的大表格（時區與國家）中查值用 `=~`：用 `${表#*樣式}` 切割同樣的字串，Bash 要花上百毫秒。
 
 撰寫腳本時要遵守的語法限制與工具檢查列在開發規範的 [coding-style.md](standards/mirrorctl/coding-style.md) 與 [development.md](standards/mirrorctl/development.md#compatibility)。
 

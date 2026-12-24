@@ -57,6 +57,9 @@ _MC_SURVEY_NEWEST=0
 # rank says about the age.
 _MC_SURVEY_FIRST=''
 _MC_SURVEY_GRADES=('current' 'a few days behind' 'age unknown' 'speed unknown')
+# What survey_heading and survey_speed made last.
+_MC_SURVEY_HEADING=''
+_MC_SURVEY_SPEED=''
 
 # Sets _MC_SURVEY_IDS to every mirror that carries this system.
 survey_supported() {
@@ -95,20 +98,24 @@ survey_tier() {
   fi
 }
 
-# survey_heading TIER ID: prints the heading of the group that a mirror is in,
-# which is the same for every mirror of a tier.
+# survey_heading TIER ID: sets _MC_SURVEY_HEADING to the heading of the group
+# that a mirror of that tier is in.
 survey_heading() {
   local region
+
   case $1 in
-    1) location_country_name "$_MC_COUNTRY" ;;
-    2 | 9) printf 'Worldwide' ;;
-    4) printf 'Other regions' ;;
+    1)
+      location_country_name "$_MC_COUNTRY"
+      _MC_SURVEY_HEADING=$_MC_LOCATION_COUNTRY_NAME
+      ;;
+    2 | 9) _MC_SURVEY_HEADING=Worldwide ;;
+    4) _MC_SURVEY_HEADING='Other regions' ;;
     *)
       region=${_MC_REGION_OF[${_MC_MIRROR_COUNTRY[$2]}]:-}
       if [[ -n $region ]]; then
-        printf '%s' "${_MC_REGION_NAME[$region]}"
+        _MC_SURVEY_HEADING=${_MC_REGION_NAME[$region]}
       else
-        printf 'Other regions'
+        _MC_SURVEY_HEADING='Other regions'
       fi
       ;;
   esac
@@ -195,7 +202,6 @@ survey_time() {
 # answer last, then as the catalog lists them.
 survey_sort() {
   local i id tier lines=''
-  local -A headings=()
 
   for ((i = 0; i < ${#_MC_SURVEY_IDS[@]}; i++)); do
     id=${_MC_SURVEY_IDS[i]}
@@ -208,11 +214,10 @@ survey_sort() {
   _MC_SURVEY_GROUPS=()
 
   while read -r tier _ _ id; do
-    # The list is long, so each heading is worked out once.
-    [[ -n ${headings[$tier]+set} ]] || headings[$tier]=$(survey_heading "$tier" "$id")
+    survey_heading "$tier" "$id"
 
     _MC_SURVEY_IDS+=("$id")
-    _MC_SURVEY_GROUPS+=("${headings[$tier]}")
+    _MC_SURVEY_GROUPS+=("$_MC_SURVEY_HEADING")
   done < <(printf '%s' "$lines" | sort -k 1,1n -k 2,2n -k 3,3n)
 }
 
@@ -329,7 +334,10 @@ survey_rank() {
   while read -r grade speed _ id; do
     if [[ -z $_MC_SURVEY_FIRST ]]; then
       _MC_SURVEY_FIRST=${_MC_SURVEY_GRADES[grade]}
-      ((grade == 3)) || _MC_SURVEY_FIRST="$(survey_speed "$speed"), $_MC_SURVEY_FIRST"
+      if ((grade != 3)); then
+        survey_speed "$speed"
+        _MC_SURVEY_FIRST="$_MC_SURVEY_SPEED, $_MC_SURVEY_FIRST"
+      fi
     fi
 
     _MC_SURVEY_IDS+=("$id")
@@ -428,15 +436,18 @@ flow_list() {
     fi
 
     result=${_MC_LATENCY[$id]:-}
-    case $(latency_grade "$result") in
+    latency_grade "$result"
+    case $_MC_LATENCY_GRADE in
       good) color=$_MC_C_GREEN ;;
       fair) color=$_MC_C_YELLOW ;;
       slow | bad) color=$_MC_C_RED ;;
       *) color=$_MC_C_DIM ;;
     esac
 
+    latency_label "$result"
+    mirror_bandwidth "$id"
     printf '  %-14s %-3s %s%9s%s %9s  %s\n' "$id" "${_MC_MIRROR_COUNTRY[$id]}" \
-      "$color" "$(latency_label "$result")" "$_MC_C_OFF" "$(mirror_bandwidth "$id")" \
+      "$color" "$_MC_LATENCY_LABEL" "$_MC_C_OFF" "$_MC_MIRROR_BANDWIDTH_LABEL" \
       "${_MC_MIRROR_URL[$id]}"
   done
 
@@ -481,12 +492,12 @@ survey_measure() {
   printf '%s %s %s -\n' "$speed" "$id" "${updated:--}"
 }
 
-# survey_speed BYTES_PER_SECOND: prints a speed for people.
+# survey_speed BYTES_PER_SECOND: sets _MC_SURVEY_SPEED to a speed for people.
 survey_speed() {
   if (($1 >= 1048576)); then
-    printf '%d.%d MB/s' $(($1 / 1048576)) $(($1 % 1048576 * 10 / 1048576))
+    _MC_SURVEY_SPEED="$(($1 / 1048576)).$(($1 % 1048576 * 10 / 1048576)) MB/s"
   else
-    printf '%d KB/s' $(($1 / 1024))
+    _MC_SURVEY_SPEED="$(($1 / 1024)) KB/s"
   fi
 }
 
@@ -542,7 +553,11 @@ survey_table() {
 
   while read -r speed id updated grade status; do
     shown=-
-    ((speed == 0)) || shown=$(survey_speed "$speed")
+    if ((speed != 0)); then
+      survey_speed "$speed"
+      shown=$_MC_SURVEY_SPEED
+    fi
+
     [[ $updated == - ]] || updated=$(date -u -d "@$updated" '+%Y-%m-%d %H:%M UTC')
 
     case $grade in

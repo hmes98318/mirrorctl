@@ -282,10 +282,12 @@ flow_summary() {
   if [[ $_MC_MENU == yes ]]; then
     log_success "Switched to $(target_title)"
     report_change_lines applied $((_TERM_COLS - 3))
+    [[ ${#_MC_CHANGE_LINES[@]} -eq 0 ]] || printf '%s\n' "${_MC_CHANGE_LINES[@]}"
     log_info "  Backup ${backup%%-*}: undo with Restore in the main menu"
   else
     log_success "Done: applied the configuration for ${_MC_TARGET_ID}."
     report_change_lines applied
+    [[ ${#_MC_CHANGE_LINES[@]} -eq 0 ]] || printf '%s\n' "${_MC_CHANGE_LINES[@]}"
     log_info "Backup: $_MC_BACKUP_DIR (undo with: mirrorctl.sh restore)"
   fi
 }

@@ -8,6 +8,8 @@ _MC_COUNTRY=''
 _MC_ZONE=''
 # The embedded countries and time zones, read on first use.
 _MC_ZONE_TABLE=''
+# The name that location_country_name found last.
+_MC_LOCATION_COUNTRY_NAME=''
 
 # Region of each country and name of each region.
 declare -gA _MC_REGION_OF=()
@@ -69,31 +71,30 @@ location_load_table() {
 # location_zone_country ZONE: prints the country of a time zone; fails for a name
 # that belongs to no country, such as Etc/UTC.
 location_zone_country() {
-  local rest
+  local rest_of_line=$'([^\n]*)'
+
   location_load_table
-  [[ $_MC_ZONE_TABLE == *$'\n'"zone $1 "* ]] || return 1
-  rest=${_MC_ZONE_TABLE#*$'\n'"zone $1 "}
-  printf '%s' "${rest%%$'\n'*}"
+  # A regex finds a line of the long table far sooner than cutting the string
+  # around a pattern does. Its quoted part is matched as it is written.
+  [[ $_MC_ZONE_TABLE =~ $'\n'"zone $1 "$rest_of_line ]] || return 1
+  printf '%s' "${BASH_REMATCH[1]}"
 }
 
-# location_country_name CODE: prints the name of a country, "Worldwide" for the
-# mirrors of no country, or the code when the table lacks it.
+# location_country_name CODE: sets _MC_LOCATION_COUNTRY_NAME to the name of a
+# country, "Worldwide" for the mirrors of no country, or the code when the table
+# lacks it.
 location_country_name() {
-  local rest
+  local rest_of_line=$'([^\n]*)'
 
   if [[ $1 == "$_MC_WORLDWIDE" ]]; then
-    printf Worldwide
-    return
+    _MC_LOCATION_COUNTRY_NAME=Worldwide
+    return 0
   fi
 
   location_load_table
-  if [[ $_MC_ZONE_TABLE != *$'\n'"country $1 "* ]]; then
-    printf '%s' "$1"
-    return
-  fi
-
-  rest=${_MC_ZONE_TABLE#*$'\n'"country $1 "}
-  printf '%s' "${rest%%$'\n'*}"
+  _MC_LOCATION_COUNTRY_NAME=$1
+  [[ ! $_MC_ZONE_TABLE =~ $'\n'"country $1 "$rest_of_line ]] ||
+    _MC_LOCATION_COUNTRY_NAME=${BASH_REMATCH[1]}
 }
 
 # Sets the country from --country or else from the time zone.
@@ -111,9 +112,9 @@ location_detect() {
 location_describe() {
   if [[ -z $_MC_COUNTRY ]]; then
     printf 'Location unknown%s' "${_MC_ZONE:+ (time zone $_MC_ZONE)}"
-  elif [[ -n $_MC_ZONE ]]; then
-    printf 'Location: %s, from the time zone %s' "$(location_country_name "$_MC_COUNTRY")" "$_MC_ZONE"
-  else
-    printf 'Location: %s' "$(location_country_name "$_MC_COUNTRY")"
+    return 0
   fi
+
+  location_country_name "$_MC_COUNTRY"
+  printf 'Location: %s%s' "$_MC_LOCATION_COUNTRY_NAME" "${_MC_ZONE:+, from the time zone $_MC_ZONE}"
 }
