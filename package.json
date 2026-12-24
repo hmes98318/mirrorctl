@@ -22,8 +22,6 @@
     "check-mirrors": "node scripts/check-mirrors.ts",
     "update-time-zones": "node scripts/update-time-zones.ts",
     "format": "eslint --fix . && prettier --write .",
-    "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
     "verify": "prettier --check . && eslint . && tsc --noEmit"
   },
   "devDependencies": {
